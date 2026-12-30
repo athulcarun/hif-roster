@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HIF Roster</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#f1f5f9;color:#0f172a;min-height:100vh}
+  header{background:linear-gradient(135deg,#312e81,#4f46e5 55%,#06b6d4);color:#fff;padding:24px 18px 26px;border-radius:0 0 24px 24px}
+  .wrap{max-width:720px;margin:0 auto;padding:16px}
+  header .wrap{padding:0}
+  h1{margin:0 0 14px;font-size:1.5rem;letter-spacing:-.01em}
+  select{width:100%;appearance:none;font:inherit;font-size:1rem;padding:12px 14px;border:0;border-radius:12px;background:#fff;color:#0f172a;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+  .group{margin:22px 4px 8px;font-size:.75rem;font-weight:800;color:#4f46e5;text-transform:uppercase;letter-spacing:.08em}
+  .card{background:#fff;border-radius:16px;padding:14px 16px;margin:10px 0;box-shadow:0 1px 3px rgba(15,23,42,.06),0 4px 14px rgba(15,23,42,.04)}
+  .tname{font-weight:650;font-size:1.02rem}
+  .desc{font-size:.85rem;color:#64748b;margin:4px 0 10px;line-height:1.4}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .chip{display:inline-flex;align-items:center;gap:8px;background:#eef2ff;color:#3730a3;border-radius:999px;padding:5px 12px 5px 5px;font-size:.92rem}
+  .av{width:26px;height:26px;border-radius:50%;background:#4f46e5;color:#fff;display:grid;place-items:center;font-size:.72rem;font-weight:700}
+  .empty{color:#94a3b8;font-size:.9rem;font-style:italic;margin-top:8px}
+  .msg{padding:30px 10px;text-align:center;color:#64748b}
+  footer{text-align:center;padding:30px 10px 40px}
+  footer a{font-size:.72rem;color:#94a3b8;text-decoration:none}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>HIF Roster</h1><select id="svc"></select></div></header>
+<main class="wrap" id="list"><div class="msg">Loading…</div></main>
+<footer><a href="/admin.html">admin</a></footer>
+
+<script>
+let DATA = null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const initials = name => name.replace(/\(.*?\)/g, '').split(/\s+/).filter(w => /[A-Za-z]/.test(w)).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+
+fetch('/api/data')
+  .then(r => r.json())
+  .then(d => {
+    if (d.error) throw new Error(d.error);
+    DATA = d;
+    $('svc').innerHTML = DATA.services.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
+    $('svc').onchange = render;
+    render();
+  })
+  .catch(e => { $('list').innerHTML = `<div class="msg">Could not load the roster.<br>${esc(e.message)}</div>`; });
+
+function render() {
+  const sid = $('svc').value;
+  const names = Object.fromEntries(DATA.people.map(p => [p.id, p.name]));
+  const tasks = DATA.tasks.filter(t => t.serviceId === sid);
+  const groups = {}, order = [];
+  tasks.forEach(t => {
+    const g = t.group || '';
+    if (!groups[g]) { groups[g] = []; order.push(g); }
+    groups[g].push(t);
+  });
+
+  let html = '';
+  order.forEach(g => {
+    html += `<div class="group">${esc(g)}</div>`;
+    groups[g].forEach(t => {
+      const people = DATA.assignments
+        .filter(a => a.taskId === t.id && a.personId)
+        .sort((a, b) => a.slot - b.slot);
+      html += `<div class="card"><div class="tname">${esc(t.name)}</div>`;
+      if (t.description) html += `<div class="desc">${esc(t.description)}</div>`;
+      html += people.length
+        ? `<div class="chips">${people.map(a => {
+            const n = names[a.personId] || '?';
+            return `<span class="chip"><span class="av">${esc(initials(n))}</span>${esc(n)}</span>`;
+          }).join('')}</div>`
+        : '<div class="empty">Not assigned yet</div>';
+      html += '</div>';
+    });
+  });
+  $('list').innerHTML = html || '<div class="msg">No tasks in this service yet.</div>';
+}
+</script>
+</body>
+</html>
