@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HIF Roster · Tasks & services</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+</head>
+<body>
+<div id="hdr"></div>
+<div id="app" hidden>
+  <div id="bar" class="wrap"></div>
+  <main id="main" class="wrap"></main>
+</div>
+<script src="/shared.js"></script>
+<script>
+function render() {
+  const sid = APP.sid;
+  const tasks = sid ? APP.data.tasks.filter(t => t.serviceId === sid) : [];
+  let html = `
+    <h3>Services</h3>
+    <div class="actions">
+      <button id="addS">+ New service</button>
+      <button id="renS">Rename this service</button>
+      <button class="danger" id="delS">Delete this service</button>
+    </div>
+    <h3>Tasks in this service</h3>
+    <div class="actions"><button class="primary" id="addT">+ Add task</button></div>`;
+  tasks.forEach(t => {
+    html += `<div class="card">
+      <div class="tname">${esc(t.name)}</div>
+      <div class="sub">${esc(t.group)} · needs ${t.slots}</div>
+      ${t.description ? `<div class="desc">${esc(t.description)}</div>` : ''}
+      <div class="actions">
+        <button data-edit="${t.id}">Edit</button>
+        <button class="danger" data-deltask="${t.id}">Delete</button>
+      </div>
+    </div>`;
+  });
+  if (!tasks.length) html += '<p class="note">No tasks in this service yet.</p>';
+  $('main').innerHTML = html;
+
+  $('addS').onclick = () => {
+    const n = prompt('New service name');
+    if (n) act('addService', { name: n });
+  };
+  $('renS').onclick = () => {
+    if (!sid) return;
+    const s = APP.data.services.find(x => x.id === sid);
+    const n = prompt('New name', s ? s.name : '');
+    if (n) act('renameService', { id: sid, name: n });
+  };
+  $('delS').onclick = () => {
+    if (sid && confirm('Delete this whole service, with its tasks and schedules?')) {
+      act('deleteService', { id: sid });
+    }
+  };
+  $('addT').onclick = () => editTask(null);
+  document.querySelectorAll('[data-edit]').forEach(b => {
+    b.onclick = () => editTask(b.dataset.edit);
+  });
+  document.querySelectorAll('[data-deltask]').forEach(b => {
+    b.onclick = () => {
+      if (confirm('Delete this task and its names in all weeks?')) act('deleteTask', { id: b.dataset.deltask });
+    };
+  });
+}
+
+function editTask(id) {
+  const t = id ? APP.data.tasks.find(x => x.id === id) : { group: '', name: '', description: '', slots: 1 };
+  const group = prompt('Group (e.g. Greeting & Ushering)', t.group);
+  if (group === null) return;
+  const name = prompt('Task name', t.name);
+  if (!name) return;
+  const description = prompt('Description (optional)', t.description);
+  if (description === null) return;
+  const slots = prompt('How many people does this task need? (1–10)', t.slots);
+  if (!slots) return;
+  act('saveTask', {
+    task: { id: id || null, serviceId: APP.sid, group, name, description, slots: Number(slots) }
+  });
+}
+
+boot('admin-tasks.html', render);
+</script>
+</body>
+</html>

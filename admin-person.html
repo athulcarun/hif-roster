@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HIF Roster · Assign by person</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+</head>
+<body>
+<div id="hdr"></div>
+<div id="app" hidden>
+  <div id="bar" class="wrap"></div>
+  <main id="main" class="wrap"></main>
+</div>
+<script src="/shared.js"></script>
+<script>
+function render() {
+  if (!APP.sid) {
+    $('main').innerHTML = '<p class="note">Add a service first on the Tasks & services page.</p>';
+    return;
+  }
+  const sid = APP.sid, wk = APP.wk, ro = !isFuture();
+  const tasks = APP.data.tasks.filter(t => t.serviceId === sid);
+  const rows = APP.data.schedule.filter(r => r.serviceId === sid && r.weekStart === wk);
+  const people = teamIds();
+  let html = actionsHtml();
+  if (!people.length) {
+    html += '<p class="note">No one is turned on in this service. Turn people on under People & team.</p>';
+  }
+  people.forEach(pid => {
+    const mine = rows.filter(r => r.personId === pid);
+    const taken = new Set(mine.map(r => r.taskId));
+    const chips = mine.map(r => {
+      const t = tasks.find(x => x.id === r.taskId);
+      return `<span class="chip">${esc(t ? t.name : '?')}${ro ? '' :
+        ` <label class="fx"><input type="checkbox" data-act="fix" data-task="${r.taskId}" data-person="${pid}"${r.fixed ? ' checked' : ''}> fixed</label>
+          <button class="x" data-act="remove" data-task="${r.taskId}" data-person="${pid}">×</button>`}</span>`;
+    }).join('');
+    const options = tasks.filter(t => !taken.has(t.id))
+      .map(t => `<option value="${t.id}">${esc(t.group)} – ${esc(t.name)}</option>`).join('');
+    html += `<div class="card">
+      <div class="tname">${esc(nameOf(pid))}</div>
+      <div class="chips">${chips || '<span class="empty">No tasks yet</span>'}</div>
+      ${ro ? '' : `<select data-act="addToPerson" data-person="${pid}"><option value="">+ add task…</option>${options}</select>`}
+    </div>`;
+  });
+  $('main').innerHTML = html;
+}
+boot('admin-person.html', render);
+</script>
+</body>
+</html>

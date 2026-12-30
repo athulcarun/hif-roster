@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HIF Roster · Assign by task</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+</head>
+<body>
+<div id="hdr"></div>
+<div id="app" hidden>
+  <div id="bar" class="wrap"></div>
+  <main id="main" class="wrap"></main>
+</div>
+<script src="/shared.js"></script>
+<script>
+function render() {
+  if (!APP.sid) {
+    $('main').innerHTML = '<p class="note">Add a service first on the Tasks & services page.</p>';
+    return;
+  }
+  const sid = APP.sid, wk = APP.wk, ro = !isFuture();
+  const onIds = teamIds();
+  const rows = APP.data.schedule.filter(r => r.serviceId === sid && r.weekStart === wk);
+  let html = actionsHtml();
+  let last = null;
+  APP.data.tasks.filter(t => t.serviceId === sid).forEach(t => {
+    if (t.group !== last) { html += `<h3>${esc(t.group)}</h3>`; last = t.group; }
+    const mine = rows.filter(r => r.taskId === t.id);
+    const taken = new Set(mine.map(r => r.personId));
+    const chips = mine.map(r => `<span class="chip">${esc(nameOf(r.personId))}${ro ? '' :
+      ` <label class="fx"><input type="checkbox" data-act="fix" data-task="${t.id}" data-person="${r.personId}"${r.fixed ? ' checked' : ''}> fixed</label>
+        <button class="x" data-act="remove" data-task="${t.id}" data-person="${r.personId}">×</button>`}</span>`).join('');
+    const options = onIds.filter(id => !taken.has(id))
+      .map(id => `<option value="${id}">${esc(nameOf(id))}</option>`).join('');
+    html += `<div class="card">
+      <div class="tname">${esc(t.name)} <span class="sub">needs ${t.slots}</span></div>
+      <div class="chips">${chips || '<span class="empty">No one yet</span>'}</div>
+      ${ro ? '' : `<select data-act="addToTask" data-task="${t.id}"><option value="">+ add person…</option>${options}</select>`}
+    </div>`;
+  });
+  $('main').innerHTML = html || '<p class="note">No tasks in this service yet.</p>';
+}
+boot('admin-task.html', render);
+</script>
+</body>
+</html>
