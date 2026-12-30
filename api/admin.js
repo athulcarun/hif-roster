@@ -38,6 +38,22 @@ async function snapshot() {
 }
 
 async function run(b) {
+async function syncSlots() {
+  const tasks = await db.read('Tasks');
+  const as = await db.read('Assignments');
+  const out = [];
+  tasks.forEach(t => {
+    for (let i = 1; i <= t.slots; i++) {
+      const found = as.find(a => a.taskId === t.id && a.slot === i);
+      out.push(found || { serviceId: t.serviceId, taskId: t.id, slot: i, personId: '', fixed: false });
+    }
+  });
+  const missing = out.filter(o => !as.includes(o));
+  if (missing.length || out.length !== as.length) {
+    await db.write('Assignments', out);
+  }
+}
+  await syncSlots();
   switch (b.action) {
     case 'getAdmin':
       return snapshot();
