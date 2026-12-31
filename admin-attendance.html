@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HIF Roster · Attendance</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<style>
+  .qbox{width:100%;font:inherit;font-size:1.05rem;padding:14px;border:1px solid #cbd5e1;border-radius:12px;background:#fff;margin-bottom:4px}
+  .sugg button{display:block;width:100%;text-align:left;background:#fff;margin:4px 0;padding:12px 14px;box-shadow:0 1px 2px rgba(15,23,42,.06)}
+  .sugg button.new{background:#eef2ff;color:#3730a3;font-weight:600}
+  .pill{display:inline-flex;align-items:center;gap:6px;background:#dcfce7;color:#166534;border-radius:999px;padding:5px 10px;margin:3px;font-size:.92rem}
+  .pill button{background:transparent;color:#166534;padding:0 2px;margin:0}
+  .absent{background:#fff;border-radius:12px;padding:10px 12px;margin:6px 0;box-shadow:0 1px 2px rgba(15,23,42,.05)}
+  .count{font-size:.85rem;color:#64748b;margin-left:6px;font-weight:400}
+  .subcard{border-left:4px solid #f59e0b}
+</style>
+</head>
+<body>
+<div id="hdr"></div>
+<div id="app" hidden>
+  <div id="bar" class="wrap"></div>
+  <main class="wrap">
+    <div id="pending"></div>
+
+    <h3>Quick add <span class="count" id="qnote"></span></h3>
+    <input id="q" class="qbox" type="text" placeholder="Type a first letter or a name…" autocomplete="off">
+    <div id="sugg" class="sugg"></div>
+
+    <h3>Present this week <span class="count" id="pc"></span></h3>
+    <div id="present"></div>
+
+    <h3>Did not join</h3>
+    <div class="actions"><button id="copyBtn">Copy list</button></div>
+    <div id="absent"></div>
+  </main>
+</div>
+
+<script src="/shared.js"></script>
+<script>
+let COPY_TEXT = '';
+const parts = s => String(s || '').split('|').filter(Boolean);
+
+function openWeek() {
+  const w = APP.data.weeks.find(x => x.weekStart === APP.wk);
+  return !!w && w.status !== 'past';
+}
+
+function presentIds() {
+  return new Set(APP.data.attendance
+    .filter(a => a.serviceId === APP.sid && a.weekStart === APP.wk)
+    .map(a => a.personId));
+}
+
+function render() {
+  if (!APP.sid) {
+    $('pending').innerHTML = '<p class="note">Add a service first on the Tasks & services page.</p>';
+    return;
+  }
+  const open = openWeek();
+  const present = APP.data.attendance.filter(a => a.serviceId === APP.sid && a.weekStart === APP.wk);
+  const pres = new Set(present.map(a => a.personId));
+  const subs = APP.data.submissions.filter(s => s.serviceId === APP.sid && s.weekStart === APP.wk);
+
+  $('q').disabled = !open;
+  $('q').placeholder = open ? 'Type a first letter or a name…' : 'This week is closed for attendance';
+
+  // Submissions from the public page
+  $('pending').innerHTML = subs.length
+    ? `<h3>Submitted from the app (${subs.length}) · please verify</h3>` + subs.map(s => {
+        const names = parts(s.personIds).map(id => nameOf(id));
+        const guests = parts(s.guests).map(g => g + ' (guest)');
+        return `<div class="card subcard">
+          <div class="tname">${[...names, ...guests].map(esc).join(', ') || '—'}</div>
+          <div class="actions">
+            ${open ? `<button class="primary" data-verify="${s.id}">Verify & add</button>` : ''}
+            ${open ? `<button class="danger" data-dismiss="${s.id}">Dismiss</button>` : ''}
+          </div>
+        </div>`;
+      }).join('')
+    : '';
+
+  // Present list
+  const pl = present
+    .map(a => ({ id: a.personId, name: nameOf(a.personId) }))
+    .sort((x, y) => x.name.localeCompare(y.name));
+  $('pc').textContent = pl.length ? `· ${pl.length} present` : '';
+  $('present').innerHTML = pl.length
+    ? pl.map(p => `<span class="pill">${esc(p.name)}${open ? ` <button data-rm="${p.id}" title="Remove">×</button>` : ''}</span>`).join('')
+    : '<p class="empty">No one marked yet.</p>';
+
+  // Did not join: people on this service's list who are not present
+  const absent = teamIds().filter(id => !pres.has(id)).map(id => nameOf(id));
+  COPY_TEXT = absent.join('\n');
+  $('absent').innerHTML = absent.length
+    ? absent.map(n => `<div class="absent">${esc(n)}</div>`).join('')
+    : '<p class="empty">Everyone on the list has joined.</p>';
+
+  drawSugg();
+}
+
+function matchesStart(name, q) {
+  return name.toLowerCase().split(/[\s()]+/).some(w => w.startsWith(q));
+}
+
+function drawSugg() {
+  const raw = $('q').value.trim();
+  const q = raw.toLowerCase();
+  if (!APP.data || !APP.sid || !q || !openWeek()) {
+    $('sugg').innerHTML = '';
+    $('qnote').textContent = '';
+    return;
+  }
+  const pres = presentIds();
+  const matches = APP.data.people
+    .filter(p => !pres.has(p.id) && matchesStart(p.name, q))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .slice(0, 30);
+  const exact = APP.data.people.some(p => p.name.toLowerCase() === q);
+  $('qnote').textContent = matches.length ? `${matches.length} match${matches.length === 1 ? '' : 'es'}` : '';
+
+  let h = matches.map(p => `<button data-addp="${p.id}">${esc(p.name)}</button>`).join('');
+  if (!exact) {
+    h += `<button class="new" data-newc="1">+ Add “${esc(raw)}” as a new person</button>`;
+  }
+  $('sugg').innerHTML = h;
+}
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-addp],[data-newc],[data-rm],[data-verify],[data-dismiss],#copyBtn');
+  if (!t) return;
+  const base = { serviceId: APP.sid, weekStart: APP.wk };
+  if (t.id === 'copyBtn') {
+    navigator.clipboard.writeText(COPY_TEXT)
+      .then(() => alert('Copied the list.'), () => alert('Could not copy.'));
+  } else if (t.dataset.addp) {
+    $('q').value = '';
+    act('setPresent', { ...base, personId: t.dataset.addp, present: true });
+  } else if (t.dataset.newc) {
+    const name = $('q').value.trim();
+    $('q').value = '';
+    act('addNewcomer', { ...base, name });
+  } else if (t.dataset.rm) {
+    act('setPresent', { ...base, personId: t.dataset.rm, present: false });
+  } else if (t.dataset.verify) {
+    act('verifySubmission', { id: t.dataset.verify });
+  } else if (t.dataset.dismiss) {
+    if (confirm('Dismiss this submission? It will not be added.')) {
+      act('dismissSubmission', { id: t.dataset.dismiss });
+    }
+  }
+});
+
+$('q').oninput = drawSugg;
+$('q').onkeydown = e => {
+  if (e.key === 'Enter') {
+    const first = $('sugg').querySelector('[data-addp]');
+    if (first) first.click();
+  }
+};
+
+boot('admin-attendance.html', render);
+</script>
+</body>
+</html>
