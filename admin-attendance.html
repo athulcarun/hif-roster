@@ -9,11 +9,31 @@
   .qbox{width:100%;font:inherit;font-size:1.05rem;padding:14px;border:1px solid #cbd5e1;border-radius:12px;background:#fff;margin-bottom:4px}
   .sugg button{display:block;width:100%;text-align:left;background:#fff;margin:4px 0;padding:12px 14px;box-shadow:0 1px 2px rgba(15,23,42,.06)}
   .sugg button.new{background:#eef2ff;color:#3730a3;font-weight:600}
-  .pill{display:inline-flex;align-items:center;gap:6px;background:#dcfce7;color:#166534;border-radius:999px;padding:5px 10px;margin:3px;font-size:.92rem}
-  .pill button{background:transparent;color:#166534;padding:0 2px;margin:0}
-  .absent{background:#fff;border-radius:12px;padding:10px 12px;margin:6px 0;box-shadow:0 1px 2px rgba(15,23,42,.05)}
   .count{font-size:.85rem;color:#64748b;margin-left:6px;font-weight:400}
+  .tag{display:inline-block;font-size:.72rem;font-weight:700;border-radius:999px;padding:2px 8px;margin-left:6px;vertical-align:middle}
+  .tag.member{background:#e0e7ff;color:#3730a3}
+  .tag.new{background:#dcfce7;color:#166534}
+  .tag.nc{background:#fef3c7;color:#92400e}
+  .numbered{margin:0;padding:0 0 0 2px;list-style:none;counter-reset:n}
+  .numbered li{counter-increment:n;display:flex;align-items:center;gap:10px;background:#fff;border-radius:10px;padding:9px 12px;margin:5px 0;box-shadow:0 1px 2px rgba(15,23,42,.05)}
+  .numbered li::before{content:counter(n);min-width:26px;height:26px;border-radius:50%;background:#eef2ff;color:#3730a3;font-weight:700;display:grid;place-items:center;font-size:.85rem;flex:none}
+  .numbered li .lbl{flex:1}
+  .numbered li button{margin:0}
   .subcard{border-left:4px solid #f59e0b}
+  .readonly{background:#f1f5f9;color:#475569;border-radius:10px;padding:10px 12px;font-size:.9rem;margin:10px 0}
+  .msgline{font-size:.9rem;color:#b91c1c;min-height:1.2em;margin:4px 2px}
+  #printArea{display:none}
+  @media print{
+    @page{size:A4 portrait;margin:10mm}
+    #hdr,#app,footer{display:none!important}
+    #printArea{display:block!important;font-family:Arial,sans-serif;color:#000}
+    #printArea h1{font-size:13pt;margin:0 0 2px}
+    #printArea .sub2{font-size:9.5pt;margin:0 0 8px;color:#333}
+    #printArea h2{font-size:10.5pt;margin:10px 0 4px;border-bottom:1px solid #000;padding-bottom:2px}
+    #printArea ol{margin:0;padding-left:22px;columns:2;column-gap:20px;font-size:9.5pt;line-height:1.35}
+    #printArea ol li{break-inside:avoid}
+    #printArea .none{font-size:9.5pt;color:#333}
+  }
 </style>
 </head>
 <body>
@@ -21,35 +41,44 @@
 <div id="app" hidden>
   <div id="bar" class="wrap"></div>
   <main class="wrap">
+    <div id="status"></div>
     <div id="pending"></div>
 
     <h3>Quick add <span class="count" id="qnote"></span></h3>
     <input id="q" class="qbox" type="text" placeholder="Type a first letter or a name…" autocomplete="off">
+    <div class="msgline" id="qmsg"></div>
     <div id="sugg" class="sugg"></div>
 
-    <h3>Present this week <span class="count" id="pc"></span></h3>
+    <h3>Present <span class="count" id="pc"></span></h3>
     <div id="present"></div>
 
-    <h3>Did not join</h3>
-    <div class="actions"><button id="copyBtn">Copy list</button></div>
+    <h3>Did not join <span class="count" id="ac"></span></h3>
+    <div class="actions"><button id="printBtn" class="primary">Print attendance</button></div>
     <div id="absent"></div>
   </main>
 </div>
 
+<div id="printArea"></div>
+
 <script src="/shared.js"></script>
 <script>
-let COPY_TEXT = '';
+APP.weekKey = 'attWeeks';
 const parts = s => String(s || '').split('|').filter(Boolean);
 
+function attWeek() {
+  return (APP.data.attWeeks || []).find(x => x.weekStart === APP.wk);
+}
 function openWeek() {
-  const w = APP.data.weeks.find(x => x.weekStart === APP.wk);
+  const w = attWeek();
   return !!w && w.status !== 'past';
 }
-
 function presentIds() {
   return new Set(APP.data.attendance
     .filter(a => a.serviceId === APP.sid && a.weekStart === APP.wk)
     .map(a => a.personId));
+}
+function newcomerIds() {
+  return new Set((APP.data.newcomers || []).map(n => n.personId));
 }
 
 function render() {
@@ -58,43 +87,51 @@ function render() {
     return;
   }
   const open = openWeek();
-  const present = APP.data.attendance.filter(a => a.serviceId === APP.sid && a.weekStart === APP.wk);
-  const pres = new Set(present.map(a => a.personId));
+  const pres = presentIds();
+  const nc = newcomerIds();
   const subs = APP.data.submissions.filter(s => s.serviceId === APP.sid && s.weekStart === APP.wk);
 
+  $('status').innerHTML = open ? '' : '<div class="readonly">This week has passed. You can view it, but attendance cannot be changed.</div>';
   $('q').disabled = !open;
   $('q').placeholder = open ? 'Type a first letter or a name…' : 'This week is closed for attendance';
 
-  // Submissions from the public page
-  $('pending').innerHTML = subs.length
-    ? `<h3>Submitted from the app (${subs.length}) · please verify</h3>` + subs.map(s => {
-        const names = parts(s.personIds).map(id => nameOf(id));
-        const guests = parts(s.guests).map(g => g + ' (guest)');
-        return `<div class="card subcard">
-          <div class="tname">${[...names, ...guests].map(esc).join(', ') || '—'}</div>
-          <div class="actions">
-            ${open ? `<button class="primary" data-verify="${s.id}">Verify & add</button>` : ''}
-            ${open ? `<button class="danger" data-dismiss="${s.id}">Dismiss</button>` : ''}
-          </div>
-        </div>`;
-      }).join('')
-    : '';
+  // Submissions from the public page, numbered
+  if (subs.length) {
+    const items = subs.map(s => {
+      const names = parts(s.personIds).map(id => ({ name: nameOf(id), tag: nc.has(id) ? 'nc' : 'member' }));
+      const newOnes = parts(s.guests).map(g => ({ name: g, tag: 'new' }));
+      const flagged = new Set(parts(s.newcomers).map(n => n.toLowerCase()));
+      const all = [...names, ...newOnes];
+      const lines = all.map(x => `${esc(x.name)} <span class="tag ${x.tag}">${x.tag === 'member' ? 'Member' : x.tag === 'nc' ? 'Newcomer' : (flagged.has(x.name.toLowerCase()) ? 'Newcomer' : 'New name')}</span>`).join('<br>');
+      return `<div class="card subcard">
+        <div class="sub">Submitted ${new Date(s.submittedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>
+        <div style="margin:8px 0">${lines || '—'}</div>
+        <div class="actions">
+          ${open ? `<button class="primary" data-verify="${s.id}">Verify & add</button>` : ''}
+          <button class="danger" data-dismiss="${s.id}">Dismiss</button>
+        </div>
+      </div>`;
+    });
+    $('pending').innerHTML = `<h3>Submitted from the app (${subs.length})</h3>` + items.join('');
+  } else {
+    $('pending').innerHTML = '';
+  }
 
-  // Present list
-  const pl = present
-    .map(a => ({ id: a.personId, name: nameOf(a.personId) }))
+  // Present list, numbered
+  const pl = [...pres]
+    .map(id => ({ id, name: nameOf(id) }))
     .sort((x, y) => x.name.localeCompare(y.name));
-  $('pc').textContent = pl.length ? `· ${pl.length} present` : '';
+  $('pc').textContent = pl.length ? `· ${pl.length}` : '';
   $('present').innerHTML = pl.length
-    ? pl.map(p => `<span class="pill">${esc(p.name)}${open ? ` <button data-rm="${p.id}" title="Remove">×</button>` : ''}</span>`).join('')
+    ? `<ol class="numbered">${pl.map(p => `<li><span class="lbl">${esc(p.name)}${nc.has(p.id) ? ' <span class="tag nc">Newcomer</span>' : ''}</span>${open ? `<button data-rm="${p.id}" class="x" title="Remove">×</button>` : ''}</li>`).join('')}</ol>`
     : '<p class="empty">No one marked yet.</p>';
 
-  // Did not join: people on this service's list who are not present
+  // Did not join: only people who are turned on for this service
   const absent = teamIds().filter(id => !pres.has(id)).map(id => nameOf(id));
-  COPY_TEXT = absent.join('\n');
+  $('ac').textContent = absent.length ? `· ${absent.length}` : '';
   $('absent').innerHTML = absent.length
-    ? absent.map(n => `<div class="absent">${esc(n)}</div>`).join('')
-    : '<p class="empty">Everyone on the list has joined.</p>';
+    ? `<ol class="numbered">${absent.map(n => `<li><span class="lbl">${esc(n)}</span></li>`).join('')}</ol>`
+    : '<p class="empty">Everyone turned on for this service has joined.</p>';
 
   drawSugg();
 }
@@ -106,40 +143,63 @@ function matchesStart(name, q) {
 function drawSugg() {
   const raw = $('q').value.trim();
   const q = raw.toLowerCase();
+  $('qmsg').textContent = '';
   if (!APP.data || !APP.sid || !q || !openWeek()) {
     $('sugg').innerHTML = '';
     $('qnote').textContent = '';
     return;
   }
   const pres = presentIds();
+  const exactPerson = APP.data.people.find(p => p.name.toLowerCase() === q);
+  if (exactPerson && pres.has(exactPerson.id)) {
+    $('qmsg').textContent = 'Already marked.';
+  }
   const matches = APP.data.people
-    .filter(p => !pres.has(p.id) && matchesStart(p.name, q))
+    .filter(p => !pres.has(p.id) && !p.hidden && matchesStart(p.name, q))
     .sort((a, b) => a.name.localeCompare(b.name))
     .slice(0, 30);
-  const exact = APP.data.people.some(p => p.name.toLowerCase() === q);
   $('qnote').textContent = matches.length ? `${matches.length} match${matches.length === 1 ? '' : 'es'}` : '';
 
   let h = matches.map(p => `<button data-addp="${p.id}">${esc(p.name)}</button>`).join('');
-  if (!exact) {
-    h += `<button class="new" data-newc="1">+ Add “${esc(raw)}” as a new person</button>`;
+  if (!exactPerson) {
+    h += `<button class="new" data-newc="1">+ Add “${esc(raw)}” as a new person</button>
+      <label class="sub" style="display:flex;align-items:center;gap:6px;margin:2px 4px 8px"><input type="checkbox" id="qNC"> Newcomer (add to the Newcomers list)</label>`;
   }
   $('sugg').innerHTML = h;
 }
 
+function printAttendance() {
+  const sname = (APP.data.services.find(s => s.id === APP.sid) || {}).name || '';
+  const w = attWeek();
+  const pres = [...presentIds()].map(nameOf).sort((a, b) => a.localeCompare(b));
+  const absent = teamIds().filter(id => !presentIds().has(id)).map(nameOf);
+  const list = arr => arr.length ? `<ol>${arr.map(n => `<li>${esc(n)}</li>`).join('')}</ol>` : '<div class="none">None</div>';
+  $('printArea').innerHTML = `
+    <h1>${esc(sname)}</h1>
+    <div class="sub2">Attendance · Week of ${w ? fmt(w.weekStart) : ''}</div>
+    <h2>Present (${pres.length})</h2>
+    ${list(pres)}
+    <h2>Did not join (${absent.length})</h2>
+    ${list(absent)}`;
+  window.print();
+}
+
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-addp],[data-newc],[data-rm],[data-verify],[data-dismiss],#copyBtn');
+  const t = e.target.closest('[data-addp],[data-newc],[data-rm],[data-verify],[data-dismiss],#printBtn');
   if (!t) return;
   const base = { serviceId: APP.sid, weekStart: APP.wk };
-  if (t.id === 'copyBtn') {
-    navigator.clipboard.writeText(COPY_TEXT)
-      .then(() => alert('Copied the list.'), () => alert('Could not copy.'));
+  if (t.id === 'printBtn') {
+    printAttendance();
   } else if (t.dataset.addp) {
+    const pres = presentIds();
+    if (pres.has(t.dataset.addp)) { $('qmsg').textContent = 'Already marked.'; return; }
     $('q').value = '';
     act('setPresent', { ...base, personId: t.dataset.addp, present: true });
   } else if (t.dataset.newc) {
     const name = $('q').value.trim();
+    const newcomer = !!($('qNC') && $('qNC').checked);
     $('q').value = '';
-    act('addNewcomer', { ...base, name });
+    act('addNewcomer', { ...base, name, newcomer });
   } else if (t.dataset.rm) {
     act('setPresent', { ...base, personId: t.dataset.rm, present: false });
   } else if (t.dataset.verify) {

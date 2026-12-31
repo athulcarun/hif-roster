@@ -1,5 +1,5 @@
 (function () { const s = document.createElement('script'); s.src = '/clear.js'; document.head.appendChild(s); })();
-const APP = { data: null, sid: null, wk: null, render: function () {} };
+const APP = { data: null, sid: null, wk: null, weekKey: 'weeks', render: function () {} };
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = ws => new Date(ws + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -103,7 +103,8 @@ function header(active) {
     ['admin-person.html', 'By person'],
     ['admin-people.html', 'People & team'],
     ['admin-tasks.html', 'Tasks & services'],
-    ['admin-attendance.html', 'Attendance']
+    ['admin-attendance.html', 'Attendance'],
+    ['admin-newcomers.html', 'Newcomers']
   ];
   return `<div class="top">
     <div class="topline"><strong>HIF Roster · Admin</strong><a class="back" href="/">Roster ↗</a></div>
@@ -111,16 +112,23 @@ function header(active) {
   </div>`;
 }
 
+// The week list the page works with: the schedule weeks by default,
+// or the longer attendance list when APP.weekKey is 'attWeeks'.
+function weekList() {
+  return APP.data[APP.weekKey] || APP.data.weeks;
+}
+
 function bar() {
   const d = APP.data;
+  const weeks = weekList();
   if (!d.services.some(s => s.id === APP.sid)) APP.sid = d.services[0] ? d.services[0].id : null;
-  if (!d.weeks.some(w => w.weekStart === APP.wk)) {
-    const first = d.weeks.find(w => w.status === 'future') || d.weeks[0];
+  if (!weeks.some(w => w.weekStart === APP.wk)) {
+    const first = weeks.find(w => w.status === 'future') || weeks[0];
     APP.wk = first ? first.weekStart : null;
   }
   $('bar').innerHTML = `
     <select id="sSel">${d.services.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select>
-    <select id="wSel">${d.weeks.map(w => `<option value="${w.weekStart}">${fmt(w.weekStart)} · ${w.status === 'future' ? 'Upcoming' : w.status === 'current' ? 'This week' : 'Past'}</option>`).join('')}</select>`;
+    <select id="wSel">${weeks.map(w => `<option value="${w.weekStart}">${fmt(w.weekStart)} · ${w.status === 'future' ? 'Upcoming' : w.status === 'current' ? 'This week' : 'Past'}</option>`).join('')}</select>`;
   $('sSel').value = APP.sid || '';
   $('wSel').value = APP.wk || '';
   $('sSel').onchange = () => { APP.sid = $('sSel').value; APP.render(); };
@@ -153,9 +161,10 @@ async function act(action, data) {
   }
 }
 
+// True while the selected week can still be changed (the current week and upcoming weeks).
 function isFuture() {
   const w = APP.data.weeks.find(x => x.weekStart === APP.wk);
-  return !!w && w.status === 'future';
+  return !!w && w.status !== 'past';
 }
 
 function nameOf(id) {
@@ -166,13 +175,13 @@ function nameOf(id) {
 function teamIds() {
   const on = new Set(APP.data.team.filter(t => t.serviceId === APP.sid && t.on).map(t => t.personId));
   return APP.data.people
-    .filter(p => on.has(p.id))
+    .filter(p => on.has(p.id) && !p.hidden)
     .sort((a, b) => a.name.localeCompare(b.name))
     .map(p => p.id);
 }
 
 function actionsHtml() {
-  if (!isFuture()) return '<div class="note">This week has already started or passed, so it is read-only.</div>';
+  if (!isFuture()) return '<div class="note">This week has passed, so it is read-only.</div>';
   return `<div class="actions">
     <button class="primary" data-act="random">Random assign</button>
     <button data-act="clear">Clear unfixed</button>

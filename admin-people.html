@@ -22,22 +22,30 @@ function render() {
   }
   const sname = (d.services.find(s => s.id === APP.sid) || {}).name || '';
   const onSet = new Set(d.team.filter(t => t.serviceId === APP.sid && t.on).map(t => t.personId));
-  const people = d.people.slice().sort((a, b) => a.name.localeCompare(b.name));
+  const shown = d.people.filter(p => !p.hidden).sort((a, b) => a.name.localeCompare(b.name));
+  const hidden = d.people.filter(p => p.hidden).sort((a, b) => a.name.localeCompare(b.name));
 
   $('main').innerHTML = `
     <h3>Available in ${esc(sname)}</h3>
     <p class="sub">Tick the people who attend this service. Only ticked people can be assigned.</p>
     <div class="actions"><button class="danger" id="offAll">Turn off all people in this service</button></div>
-    <div class="panel">${people.map(p => `<label class="chkrow">
+    <div class="panel">${shown.map(p => `<label class="chkrow">
       <input type="checkbox" data-team="${p.id}"${onSet.has(p.id) ? ' checked' : ''}> ${esc(p.name)}</label>`).join('')}</div>
 
     <h3>All people (every service)</h3>
     <div class="actions"><button class="primary" id="addP">+ Add person</button></div>
-    ${people.map(p => `<div class="line">
+    ${shown.map(p => `<div class="line">
       <span class="n">${esc(p.name)}</span>
       <button data-ren="${p.id}">Rename</button>
-      <button class="danger" data-del="${p.id}">Delete</button>
-    </div>`).join('')}`;
+      <button class="danger" data-hide="${p.id}">Hide</button>
+    </div>`).join('') || '<p class="sub">No people yet.</p>'}
+
+    <h3>Hidden people</h3>
+    <p class="sub">Hidden people are not shown or assigned anywhere. Their past attendance and history are kept.</p>
+    ${hidden.map(p => `<div class="line">
+      <span class="n">${esc(p.name)} <span class="sub">(hidden)</span></span>
+      <button data-restore="${p.id}">Restore</button>
+    </div>`).join('') || '<p class="sub">No hidden people.</p>'}`;
 
   $('offAll').onclick = () => {
     if (confirm('Turn OFF every person in this service? Their names in upcoming weeks will be removed.')) {
@@ -58,13 +66,16 @@ function render() {
       if (n) act('renamePerson', { id: p.id, name: n });
     };
   });
-  document.querySelectorAll('[data-del]').forEach(b => {
+  document.querySelectorAll('[data-hide]').forEach(b => {
     b.onclick = () => {
-      const p = d.people.find(x => x.id === b.dataset.del);
-      if (confirm('Delete ' + p.name + ' from every service? Their upcoming assignments will be removed.')) {
-        act('deletePerson', { id: p.id });
+      const p = d.people.find(x => x.id === b.dataset.hide);
+      if (confirm('Hide ' + p.name + '? They will be removed from every list, but their past attendance is kept.')) {
+        act('hidePerson', { id: p.id });
       }
     };
+  });
+  document.querySelectorAll('[data-restore]').forEach(b => {
+    b.onclick = () => act('restorePerson', { id: b.dataset.restore });
   });
 }
 boot('admin-people.html', render);
