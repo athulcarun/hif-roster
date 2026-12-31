@@ -25,6 +25,8 @@
   .toggle{display:flex;background:#e2e8f0;border-radius:12px;padding:4px;margin-bottom:6px}
   .toggle button{flex:1;font:inherit;font-weight:600;font-size:.95rem;border:0;background:transparent;color:#475569;padding:9px;border-radius:9px;cursor:pointer}
   .toggle button.on{background:#fff;color:#312e81;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .printrow{margin:18px 0 22px}
+  .printbtn{display:block;text-align:center;font-size:1.02rem;font-weight:700;color:#fff;background:#4f46e5;text-decoration:none;padding:14px 16px;border-radius:14px;box-shadow:0 4px 12px rgba(79,70,229,.3)}
   .week-h{margin:26px 4px 0;font-size:1rem;color:#312e81}
   .panel{background:#fff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,.06),0 4px 14px rgba(15,23,42,.04);margin:12px 0;overflow:hidden}
   .panel h2{margin:0;padding:12px 16px;font-size:.75rem;font-weight:800;color:#4f46e5;text-transform:uppercase;letter-spacing:.08em;background:#f8fafc;border-bottom:1px solid #e2e8f0}
@@ -39,29 +41,39 @@
   .gap{height:6px}
   .empty{color:#94a3b8;font-style:italic}
   .msg{padding:30px 10px;text-align:center;color:#64748b}
-  .form{background:#fff;border-radius:16px;padding:16px;box-shadow:0 1px 3px rgba(15,23,42,.06)}
-  .form label{display:block;font-size:.8rem;font-weight:700;color:#4f46e5;text-transform:uppercase;letter-spacing:.06em;margin-top:6px}
-  .plist{max-height:340px;overflow:auto;border:1px solid #e2e8f0;border-radius:12px;padding:4px 10px;margin-bottom:12px}
-  .plist label{display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid #f1f5f9;font-size:1rem;color:#0f172a;text-transform:none;letter-spacing:0;margin:0;font-weight:400}
-  .plist label:last-child{border-bottom:0}
-  textarea{width:100%;font:inherit;font-size:1rem;padding:12px 14px;border:1px solid #e2e8f0;border-radius:12px;margin:6px 0 4px;resize:vertical}
-  .count{font-size:.85rem;color:#64748b;margin:4px 0 12px}
-  .submit{width:100%;font:inherit;font-size:1.05rem;font-weight:700;padding:16px;border:0;border-radius:14px;background:#4f46e5;color:#fff;cursor:pointer}
-  .submit:disabled{opacity:.6}
-  .err{color:#b91c1c;font-size:.92rem;min-height:1.2em;margin-top:8px}
-  .thanks{text-align:center;padding:30px 10px}
-  .thanks h2{color:#312e81;margin:0 0 10px}
-  .printrow{margin:18px 0 22px}
-  .printbtn{display:block;text-align:center;font-size:1.02rem;font-weight:700;color:#fff;background:#4f46e5;text-decoration:none;padding:14px 16px;border-radius:14px;box-shadow:0 4px 12px rgba(79,70,229,.3)}
-  .printbtn:active{transform:translateY(1px)}
-  .notfound{text-align:center;padding:14px 10px;color:#475569}
-  .notfound p{margin:0 0 10px;font-weight:600}
-  .addnew{font:inherit;font-weight:700;border:0;border-radius:12px;padding:12px 16px;background:#4f46e5;color:#fff;cursor:pointer}
-  .queued{display:flex;flex-wrap:wrap;gap:6px;padding:8px 2px}
-  .qchip{display:inline-flex;align-items:center;gap:6px;background:#dcfce7;color:#166534;border-radius:999px;padding:5px 10px;font-size:.92rem}
-  .qchip button{background:transparent;border:0;color:#166534;font-size:1rem;cursor:pointer;padding:0 2px}
   footer{text-align:center;padding:24px 10px}
   footer a{font-size:.72rem;color:#94a3b8;text-decoration:none}
+
+  /* ---------- Attendance screen: full height, submit always visible ---------- */
+  #attend{position:fixed;inset:0;display:flex;flex-direction:column;background:#f1f5f9;z-index:20}
+  body.attend-on header{display:none}
+  .att-top{display:flex;align-items:center;gap:10px;padding:10px 14px;background:linear-gradient(135deg,#312e81,#4f46e5);color:#fff}
+  .att-top .back{color:#fff;padding:2px 8px;margin:0;font-size:1.3rem;line-height:1}
+  .att-top strong{font-size:1.05rem}
+  .att-body{flex:1;min-height:0;overflow:auto;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .att-body select,.att-body input[type=text]{margin:0;padding:10px 12px;font-size:.95rem;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .att-body textarea{width:100%;font:inherit;font-size:.95rem;padding:9px 12px;border:1px solid #e2e8f0;border-radius:12px;resize:none;background:#fff}
+  .plist{flex:1;min-height:110px;overflow:auto;border:1px solid #e2e8f0;border-radius:12px;background:#fff;padding:0 10px}
+  .plist label{display:flex;align-items:center;gap:10px;padding:8px 2px;border-bottom:1px solid #f1f5f9;font-size:.98rem}
+  .plist label:last-child{border-bottom:0}
+  .msgline{font-size:.9rem;color:#b91c1c;min-height:1.1em}
+  .notfound{background:#fff7ed;border-radius:12px;padding:10px 12px;font-size:.92rem;color:#7c2d12}
+  .notfound p{margin:0 0 8px;font-weight:600}
+  .nf-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .nf-row label{display:flex;align-items:center;gap:6px}
+  .nfbtn{background:#4f46e5;color:#fff;border:0;border-radius:10px;padding:8px 12px;font:inherit;font-weight:600;cursor:pointer}
+  .queued{display:flex;flex-wrap:wrap;gap:6px}
+  .qchip{display:inline-flex;align-items:center;gap:6px;background:#dcfce7;color:#166534;border-radius:999px;padding:4px 10px;font-size:.88rem}
+  .qchip.nc{background:#fef3c7;color:#92400e}
+  .qchip button{background:transparent;border:0;color:inherit;font-size:1rem;cursor:pointer;padding:0 2px}
+  .att-bar{display:flex;align-items:center;gap:10px;padding:10px 12px;background:#fff;border-top:1px solid #e2e8f0;box-shadow:0 -2px 8px rgba(0,0,0,.06)}
+  .att-bar .count{flex:1;font-size:.9rem;color:#334155}
+  .submit{background:#4f46e5;color:#fff;border:0;border-radius:12px;padding:14px 18px;font:inherit;font-weight:700;font-size:1rem;white-space:nowrap;cursor:pointer}
+  .submit:disabled{opacity:.6}
+  .thanks{text-align:center;padding:40px 16px;color:#334155}
+  .thanks h2{color:#312e81;margin:0 0 10px}
+  .thanks button{margin-top:14px}
 </style>
 </head>
 <body>
@@ -104,13 +116,10 @@
     </div>
     <div id="list"><div class="msg">Loading…</div></div>
   </section>
-
-  <!-- Attendance -->
-  <section id="attend" hidden>
-    <button class="back" onclick="show('home')">← Back</button>
-    <div id="attendForm"><div class="msg">Loading…</div></div>
-  </section>
 </main>
+
+<!-- Attendance: full-screen so the Submit button is always visible -->
+<section id="attend" hidden></section>
 
 <footer><a href="/admin.html">admin</a></footer>
 
@@ -118,7 +127,7 @@
 let DATA = null;
 let VIEW = 'task';
 let CHECKED = new Set();
-let NEWNAMES = [];
+let NEW = [];   // names typed that are not on the list: [{ name, newcomer }]
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = ws => new Date(ws + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -132,12 +141,15 @@ fetch('/api/data')
   })
   .catch(e => {
     $('list').innerHTML = `<div class="msg">Could not load the roster.<br>${esc(e.message)}</div>`;
-    $('attendForm').innerHTML = `<div class="msg">Could not load the form.<br>${esc(e.message)}</div>`;
   });
 
 function show(which) {
   ['home', 'roster', 'attend'].forEach(s => { $(s).hidden = s !== which; });
-  if (which === 'attend' && DATA) renderAttend();
+  document.body.classList.toggle('attend-on', which === 'attend');
+  if (which === 'attend') {
+    if (DATA) renderAttend();
+    else $('attend').innerHTML = '<div class="thanks">Loading…</div>';
+  }
   window.scrollTo(0, 0);
 }
 
@@ -217,101 +229,180 @@ function personView(tasks, filled, names) {
   </section>`;
 }
 
-/* ---------- Attendance form ---------- */
+/* ---------- Attendance ---------- */
+
+// Who is already marked for a service and week.
+function presentSet(sid, wk) {
+  return new Set((DATA.attendance || [])
+    .filter(a => a.serviceId === sid && a.weekStart === wk)
+    .map(a => a.personId));
+}
+
+// Who is already waiting for confirmation for a service and week.
+function pendingInfo(sid, wk) {
+  const ids = new Set(), guests = new Set();
+  (DATA.pending || []).filter(p => p.serviceId === sid && p.weekStart === wk).forEach(p => {
+    p.personIds.forEach(id => ids.add(id));
+    p.guests.forEach(g => guests.add(g));
+  });
+  return { ids, guests };
+}
+
+function currentSvc() { return $('aSvc').value; }
+function currentWk() { return $('aWk').value; }
+
+function setMsg(text) { $('aMsg').textContent = text || ''; }
 
 function renderAttend() {
   const open = DATA.weeks.filter(w => w.status !== 'past');
   const upcoming = DATA.weeks.find(w => w.status === 'future');
   CHECKED = new Set();
-  NEWNAMES = [];
-  $('attendForm').innerHTML = `
-    <div class="form">
-      <label for="aSvc">Service</label>
-      <select id="aSvc">${DATA.services.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select>
-      <label for="aWk">Date</label>
-      <select id="aWk">${open.map(w => `<option value="${w.weekStart}"${upcoming && w.weekStart === upcoming.weekStart ? ' selected' : ''}>${fmt(w.weekStart)}${w.status === 'current' ? ' · this week' : ' · upcoming'}</option>`).join('')}</select>
-
-      <label for="aSearch">Who is here? Tick your name</label>
+  NEW = [];
+  $('attend').innerHTML = `
+    <div class="att-top">
+      <button class="back" onclick="show('home')" aria-label="Back">←</button>
+      <strong>Mark attendance</strong>
+    </div>
+    <div class="att-body">
+      <div class="row2">
+        <select id="aSvc">${DATA.services.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select>
+        <select id="aWk">${open.map(w => `<option value="${w.weekStart}"${upcoming && w.weekStart === upcoming.weekStart ? ' selected' : ''}>${fmt(w.weekStart)}${w.status === 'current' ? ' · this week' : ' · upcoming'}</option>`).join('')}</select>
+      </div>
       <input id="aSearch" type="text" placeholder="Search your name…" autocomplete="off">
+      <div class="msgline" id="aMsg"></div>
+      <div id="aNF"></div>
+      <div class="queued" id="aQueued"></div>
       <div class="plist" id="aPeople"></div>
-
-      <label for="aGuests">Guests who came with you (one name per line)</label>
-      <textarea id="aGuests" rows="4" placeholder="Leave empty if no guests"></textarea>
+      <textarea id="aGuests" rows="2" placeholder="Guests, one name per line (optional)"></textarea>
+    </div>
+    <div class="att-bar" id="aBar">
       <div class="count" id="aCount"></div>
-
       <button class="submit" id="aSubmit">Submit attendance</button>
-      <div class="err" id="aMsg"></div>
     </div>`;
-  drawPeople();
-  updateCount();
-  $('aSearch').oninput = drawPeople;
-  $('aGuests').oninput = updateCount;
+
+  $('aSvc').onchange = () => { revalidate(); drawPeople(); };
+  $('aWk').onchange = () => { revalidate(); drawPeople(); };
+  $('aSearch').oninput = () => { setMsg(''); drawPeople(); };
+  $('aGuests').oninput = () => { checkGuests(); updateCount(); };
   $('aSubmit').onclick = submitAttend;
+  drawPeople();
+  drawQueued();
+  updateCount();
+}
+
+// Remove any ticked name that is already marked or waiting, and say so.
+function revalidate() {
+  const pres = presentSet(currentSvc(), currentWk());
+  const pend = pendingInfo(currentSvc(), currentWk());
+  let msg = '';
+  [...CHECKED].forEach(id => {
+    if (pres.has(id)) { CHECKED.delete(id); msg = 'Already marked.'; }
+    else if (pend.ids.has(id)) { CHECKED.delete(id); msg = 'Already submitted, waiting for confirmation.'; }
+  });
+  setMsg(msg);
 }
 
 function drawPeople() {
   const raw = $('aSearch').value.trim();
   const q = raw.toLowerCase();
+  const pres = presentSet(currentSvc(), currentWk());
   const list = DATA.people
     .filter(p => !q || p.name.toLowerCase().includes(q))
     .sort((a, b) => a.name.localeCompare(b.name));
 
-  let notFound = '';
-  if (q && !list.length) {
-    notFound = `<div class="notfound">
-      <p>This name is not found.</p>
-      <button class="addnew" id="aAddNew">Add this to the list</button>
-    </div>`;
-  }
-  const queued = NEWNAMES.length
-    ? `<div class="queued">${NEWNAMES.map((n, i) => `<span class="qchip">${esc(n)} <button data-unq="${i}" aria-label="Remove">×</button></span>`).join('')}</div>`
-    : '';
-
-  $('aPeople').innerHTML = queued + (list.length
+  $('aPeople').innerHTML = list.length
     ? list.map(p => `<label><input type="checkbox" value="${esc(p.id)}"${CHECKED.has(p.id) ? ' checked' : ''}> ${esc(p.name)}</label>`).join('')
-    : notFound || (q ? '' : '<div class="msg">No names to show.</div>'));
+    : '<div class="msg" style="padding:14px">No names match.</div>';
 
-  if ($('aAddNew')) {
-    $('aAddNew').onclick = () => {
-      const name = raw;
-      const taken = NEWNAMES.some(n => n.toLowerCase() === name.toLowerCase());
-      if (name && !taken) NEWNAMES.push(name);
-      $('aSearch').value = '';
-      drawPeople();
-      updateCount();
-    };
-  }
-  $('aPeople').querySelectorAll('[data-unq]').forEach(b => {
-    b.onclick = () => {
-      NEWNAMES.splice(Number(b.dataset.unq), 1);
-      drawPeople();
+  $('aPeople').querySelectorAll('input[type=checkbox]').forEach(cb => {
+    cb.onchange = () => {
+      if (cb.checked && pres.has(cb.value)) {
+        cb.checked = false;
+        CHECKED.delete(cb.value);
+        setMsg('Already marked.');
+      } else if (cb.checked && pendingInfo(currentSvc(), currentWk()).ids.has(cb.value)) {
+        cb.checked = false;
+        CHECKED.delete(cb.value);
+        setMsg('Already submitted, waiting for confirmation.');
+      } else {
+        if (cb.checked) CHECKED.add(cb.value); else CHECKED.delete(cb.value);
+        setMsg('');
+      }
       updateCount();
     };
   });
-  $('aPeople').querySelectorAll('input[type=checkbox]').forEach(cb => {
-    cb.onchange = () => {
-      if (cb.checked) CHECKED.add(cb.value); else CHECKED.delete(cb.value);
+
+  // Not found: offer to add the typed name, with a newcomer tick box.
+  if (q && !list.length) {
+    $('aNF').innerHTML = `<div class="notfound">
+      <p>This name is not found. Add this to the list.</p>
+      <div class="nf-row">
+        <label><input type="checkbox" id="aNC"> Are you a newcomer?</label>
+        <button class="nfbtn" id="aAddNew">Add this to the list</button>
+      </div>
+    </div>`;
+    $('aAddNew').onclick = addNewName;
+  } else {
+    $('aNF').innerHTML = '';
+  }
+}
+
+function addNewName() {
+  const name = $('aSearch').value.trim();
+  if (!name) return;
+  const low = name.toLowerCase();
+  const pend = pendingInfo(currentSvc(), currentWk());
+  if (DATA.people.some(p => p.name.toLowerCase() === low)) {
+    setMsg('This name is already on the list. Tick it instead.');
+    return;
+  }
+  if (NEW.some(n => n.name.toLowerCase() === low)) { setMsg('Already added.'); return; }
+  if (pend.guests.has(low)) { setMsg('Already submitted, waiting for confirmation.'); return; }
+  NEW.push({ name, newcomer: !!($('aNC') && $('aNC').checked) });
+  $('aSearch').value = '';
+  setMsg('');
+  drawPeople();
+  drawQueued();
+  updateCount();
+}
+
+function drawQueued() {
+  $('aQueued').innerHTML = NEW.map((n, i) =>
+    `<span class="qchip ${n.newcomer ? 'nc' : ''}">${esc(n.name)}${n.newcomer ? ' · newcomer' : ''} <button data-unq="${i}" aria-label="Remove">×</button></span>`
+  ).join('');
+  $('aQueued').querySelectorAll('[data-unq]').forEach(b => {
+    b.onclick = () => {
+      NEW.splice(Number(b.dataset.unq), 1);
+      drawQueued();
       updateCount();
     };
   });
 }
 
-function guestList() {
+function guestLines() {
   return $('aGuests').value.split('\n').map(s => s.trim()).filter(Boolean);
 }
 
+// Warn straight away when a typed guest is already marked or waiting.
+function checkGuests() {
+  const pres = presentSet(currentSvc(), currentWk());
+  const pend = pendingInfo(currentSvc(), currentWk());
+  const lines = guestLines().map(s => s.toLowerCase());
+  const byName = new Map(DATA.people.map(p => [p.name.toLowerCase(), p.id]));
+  const hit = lines.some(l => (byName.has(l) && pres.has(byName.get(l))) || pend.guests.has(l));
+  if (hit) setMsg('Already marked.');
+}
+
 function updateCount() {
-  const total = CHECKED.size + guestList().length + NEWNAMES.length;
-  $('aCount').textContent = total
-    ? `You are marking ${total} ${total === 1 ? 'person' : 'people'}.`
-    : '';
+  const total = CHECKED.size + guestLines().length + NEW.length;
+  $('aCount').textContent = total ? `Marking ${total} ${total === 1 ? 'person' : 'people'}` : 'Tick your name to begin';
 }
 
 async function submitAttend() {
-  const guests = guestList().concat(NEWNAMES);
-  $('aMsg').textContent = '';
+  const guests = guestLines().concat(NEW.map(n => n.name));
+  const newcomers = NEW.filter(n => n.newcomer).map(n => n.name);
   if (!CHECKED.size && !guests.length) {
-    $('aMsg').textContent = 'Please tick your name, or add a guest.';
+    setMsg('Please tick your name, or add a guest.');
     return;
   }
   const btn = $('aSubmit');
@@ -322,24 +413,26 @@ async function submitAttend() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        serviceId: $('aSvc').value,
-        weekStart: $('aWk').value,
+        serviceId: currentSvc(),
+        weekStart: currentWk(),
         personIds: [...CHECKED],
-        guests
+        guests,
+        newcomers
       })
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || 'Could not submit.');
-    $('attendForm').innerHTML = `
-      <div class="form thanks">
+    $('attend').querySelector('.att-body').innerHTML = `
+      <div class="thanks">
         <h2>Thank you!</h2>
         <p>Your attendance has been received. The team will confirm it shortly.</p>
         <button class="submit" onclick="renderAttend()">Mark another</button>
       </div>`;
+    $('aBar').style.display = 'none';
   } catch (e) {
     btn.disabled = false;
     btn.textContent = 'Submit attendance';
-    $('aMsg').textContent = e.message;
+    setMsg(e.message);
   }
 }
 </script>

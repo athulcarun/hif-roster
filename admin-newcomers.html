@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HIF Roster · Newcomers</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<style>
+  .nc{background:#fff;border-radius:14px;padding:12px 14px;margin:10px 0;box-shadow:0 1px 3px rgba(15,23,42,.06);display:grid;gap:8px}
+  .nc.done{opacity:.7}
+  .nc .top2{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .nc .nm{font-weight:650;font-size:1.02rem;flex:1;min-width:160px}
+  .nc .meta{font-size:.82rem;color:#64748b}
+  .nc label.fu{display:flex;align-items:center;gap:6px;font-size:.92rem;color:#334155}
+  .nc textarea{width:100%;font:inherit;font-size:.95rem;padding:9px 12px;border:1px solid #cbd5e1;border-radius:10px;resize:vertical;min-height:40px}
+  .clr-wrap > textarea{padding-right:42px!important}
+  .filter{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+  .filter select{min-width:200px}
+  .badge{display:inline-block;font-size:.72rem;font-weight:700;border-radius:999px;padding:2px 8px;background:#fef3c7;color:#92400e}
+  .badge.ok{background:#dcfce7;color:#166534}
+</style>
+</head>
+<body>
+<div id="hdr"></div>
+<div id="app" hidden>
+  <div id="bar" class="wrap" style="display:none"></div>
+  <main class="wrap">
+    <h3>Newcomers <span class="sub" id="cnt"></span></h3>
+    <p class="sub">Everyone who has joined as a newcomer, newest first. Follow up with them first.</p>
+    <div class="filter">
+      <select id="fSel">
+        <option value="all">Show everyone</option>
+        <option value="todo" selected>Not yet followed up</option>
+        <option value="done">Already followed up</option>
+      </select>
+    </div>
+    <div id="list"></div>
+  </main>
+</div>
+
+<script src="/shared.js"></script>
+<script>
+function render() {
+  const d = APP.data;
+  const mode = $('fSel').value;
+  const rows = (d.newcomers || [])
+    .filter(n => mode === 'all' || (mode === 'todo' ? !n.followedUp : n.followedUp))
+    .sort((a, b) => (b.firstWeek || '').localeCompare(a.firstWeek || '') || a.name.localeCompare(b.name));
+
+  $('cnt').textContent = (d.newcomers || []).length ? `· ${(d.newcomers || []).length} in total` : '';
+  $('list').innerHTML = rows.length
+    ? rows.map(n => {
+        const svc = (d.services.find(s => s.id === n.firstService) || {}).name || '';
+        const wk = n.firstWeek ? fmt(n.firstWeek) : '';
+        return `<div class="nc ${n.followedUp ? 'done' : ''}" data-pid="${n.personId}">
+          <div class="top2">
+            <span class="nm">${esc(n.name || nameOf(n.personId))}</span>
+            <span class="badge ${n.followedUp ? 'ok' : ''}">${n.followedUp ? 'Followed up' : 'Follow up'}</span>
+          </div>
+          <div class="meta">First came: ${esc(wk)}${svc ? ' · ' + esc(svc) : ''}</div>
+          <label class="fu"><input type="checkbox" data-fu="${n.personId}"${n.followedUp ? ' checked' : ''}> Followed up</label>
+          <textarea data-note="${n.personId}" rows="2" placeholder="Notes (e.g. phone call, invited to small group)">${esc(n.notes || '')}</textarea>
+          <div class="actions"><button class="danger" data-remove="${n.personId}">Remove from newcomers</button></div>
+        </div>`;
+      }).join('')
+    : '<p class="empty">No newcomers to show.</p>';
+  bindRows();
+}
+
+function bindRows() {
+  document.querySelectorAll('[data-fu]').forEach(cb => {
+    cb.onchange = () => act('setFollowUp', { personId: cb.dataset.fu, followedUp: cb.checked });
+  });
+  document.querySelectorAll('[data-note]').forEach(t => {
+    t.onchange = () => act('setNewcomerNote', { personId: t.dataset.note, notes: t.value });
+  });
+  document.querySelectorAll('[data-remove]').forEach(b => {
+    b.onclick = () => {
+      if (confirm('Remove this person from the Newcomers list? They stay in the member list.')) {
+        act('removeNewcomer', { personId: b.dataset.remove });
+      }
+    };
+  });
+}
+
+$('fSel').onchange = () => render();
+boot('admin-newcomers.html', render);
+</script>
+</body>
+</html>
