@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HIF Roster · Service or event</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<style>
+  .backlink{display:inline-block;color:#4f46e5;text-decoration:none;font-weight:600;margin:8px 0 4px}
+</style>
+</head>
+<body>
+<div id="hdr"></div>
+<div id="app" hidden>
+  <div id="bar" class="wrap" style="display:none"></div>
+  <main id="main" class="wrap"></main>
+</div>
+<script src="/shared.js"></script>
+<script>
+// The service or event to show comes from the link, e.g. admin-service.html?sid=s123
+const WANT_SID = new URLSearchParams(location.search).get('sid');
+APP.sid = WANT_SID;
+
+function render() {
+  const s = svcById(WANT_SID);
+  if (s) APP.sid = s.id;
+  if (!s) {
+    $('main').innerHTML = `<a class="backlink" href="admin-tasks.html">← Back to Services & events</a>
+      <p class="note">This service or event could not be found.</p>`;
+    return;
+  }
+  const isEv = isEventSvc(s);
+  const kindText = isEv ? (s.kind === 'church' ? 'Church event' : 'Public event') + ' · ' + fmt(s.date) : 'Weekly service';
+  const tasks = APP.data.tasks.filter(t => t.serviceId === s.id);
+
+  $('main').innerHTML = `
+    <a class="backlink" href="admin-tasks.html">← Back to Services & events</a>
+
+    <div class="card">
+      <div class="tname">${esc(s.name)}</div>
+      <div class="sub">${esc(kindText)}</div>
+      <div class="actions">
+        <button id="renS">Rename</button>
+        <button class="danger" id="delS">Delete this ${isEv ? 'event' : 'service'}</button>
+      </div>
+    </div>
+
+    <h3>Tasks</h3>
+    <div class="actions"><button class="primary" id="addT">+ Add task</button></div>
+    ${tasks.map(t => `<div class="card">
+      <div class="tname">${esc(t.name)}</div>
+      ${t.description ? `<div class="desc">${esc(t.description)}</div>` : ''}
+      <div class="actions">
+        <button data-edit="${t.id}">Edit</button>
+        <button class="danger" data-deltask="${t.id}">Delete</button>
+      </div>
+    </div>`).join('') || '<p class="note">No tasks yet. Add the first task above.</p>'}`;
+
+  $('renS').onclick = () => {
+    const n = prompt('New name', s.name);
+    if (n) act('renameService', { id: s.id, name: n });
+  };
+  $('delS').onclick = () => {
+    if (confirm('Delete this ' + (isEv ? 'event' : 'service') + ' with its tasks and schedules? Attendance history is kept.')) {
+      api('deleteService', { id: s.id })
+        .then(() => { location.href = 'admin-tasks.html'; })
+        .catch(e => alert(e.message));
+    }
+  };
+  $('addT').onclick = () => editTask(null);
+  document.querySelectorAll('[data-edit]').forEach(b => {
+    b.onclick = () => editTask(b.dataset.edit);
+  });
+  document.querySelectorAll('[data-deltask]').forEach(b => {
+    b.onclick = () => {
+      if (confirm('Delete this task and its names in all dates?')) act('deleteTask', { id: b.dataset.deltask });
+    };
+  });
+}
+
+function editTask(id) {
+  const t = id ? APP.data.tasks.find(x => x.id === id) : { name: '', description: '' };
+  const name = prompt('Task title', t.name);
+  if (!name) return;
+  const description = prompt('Description (optional)', t.description || '');
+  if (description === null) return;
+  act('saveTask', { task: { id: id || null, serviceId: APP.sid, name: name, description: description } });
+}
+
+boot('admin-service.html', render);
+</script>
+</body>
+</html>

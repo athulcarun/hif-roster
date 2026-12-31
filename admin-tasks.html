@@ -9,113 +9,44 @@
 <body>
 <div id="hdr"></div>
 <div id="app" hidden>
-  <div id="bar" class="wrap"></div>
+  <div id="bar" class="wrap" style="display:none"></div>
   <main id="main" class="wrap"></main>
 </div>
 <script src="/shared.js"></script>
 <script>
-function render() {
-  const sid = APP.sid;
-  const s = svcById(sid);
-  const isEv = isEventSvc(s);
-  const tasks = sid ? APP.data.tasks.filter(t => t.serviceId === sid) : [];
-  const weekly = APP.data.services.filter(x => !isEventSvc(x));
-  const events = APP.data.services.filter(x => isEventSvc(x)).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+function row(s) {
+  const sub = isEventSvc(s)
+    ? `${s.kind === 'church' ? 'Church event' : 'Public event'} · ${fmt(s.date)}`
+    : 'Weekly service';
+  return `<div class="line">
+    <span class="n">${esc(s.name)} <span class="sub">· ${sub}</span></span>
+    <a class="openbtn" href="admin-service.html?sid=${encodeURIComponent(s.id)}">Open</a>
+  </div>`;
+}
 
-  let html = `
-    <h3>Events</h3>
+function render() {
+  const all = APP.data.services;
+  const events = all.filter(isEventSvc).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+  const weekly = all.filter(s => !isEventSvc(s));
+
+  $('main').innerHTML = `
+    <h3>One-time events</h3>
     <div class="actions"><button class="primary" id="newEv">+ New one-time event</button></div>
-    <p class="sub">Church events use the church list. Public events use the public list and register people by name.</p>
-    ${events.map(e => `<div class="line">
-      <span class="n">${esc(e.name)} <span class="sub">· ${e.kind === 'church' ? 'Church event' : 'Public event'} · ${fmt(e.date)}</span></span>
-      <button data-pick="${e.id}">Open</button>
-      <button class="danger" data-delsvc="${e.id}">Delete</button>
-    </div>`).join('') || '<p class="sub">No events yet.</p>'}
+    ${events.map(row).join('') || '<p class="sub">No events yet.</p>'}
 
     <h3>Weekly services</h3>
-    <div class="actions">
-      <button id="addS">+ New weekly service</button>
-    </div>
-    ${weekly.map(x => `<div class="line">
-      <span class="n">${esc(x.name)}</span>
-      <button data-pick="${x.id}">Open</button>
-    </div>`).join('')}
-
-    <h3>Selected: ${esc(s ? s.name : '—')}</h3>
-    <div class="actions">
-      <button id="renS">Rename</button>
-      ${s && !isEv ? '' : ''}
-      ${s ? `<button class="danger" id="delS">Delete this ${isEv ? 'event' : 'service'}</button>` : ''}
-    </div>
-
-    <h3>Tasks in this service</h3>
-    <div class="actions"><button class="primary" id="addT">+ Add task</button></div>`;
-  tasks.forEach(t => {
-    html += `<div class="card">
-      <div class="tname">${esc(t.name)}</div>
-      ${t.description ? `<div class="desc">${esc(t.description)}</div>` : ''}
-      <div class="actions">
-        <button data-edit="${t.id}">Edit</button>
-        <button class="danger" data-deltask="${t.id}">Delete</button>
-      </div>
-    </div>`;
-  });
-  if (!tasks.length) html += '<p class="note">No tasks yet. Tasks are for weekly services and church events.</p>';
-  $('main').innerHTML = html;
+    <div class="actions"><button id="addS">+ New weekly service</button></div>
+    ${weekly.map(row).join('') || '<p class="sub">No weekly services yet.</p>'}`;
 
   $('newEv').onclick = eventDialog;
   $('addS').onclick = () => {
     const n = prompt('New weekly service name');
     if (n) act('addService', { name: n });
   };
-  $('renS') && ($('renS').onclick = () => {
-    if (!sid) return;
-    const n = prompt('New name', s ? s.name : '');
-    if (n) act('renameService', { id: sid, name: n });
-  });
-  $('delS') && ($('delS').onclick = () => {
-    if (confirm('Delete this ' + (isEv ? 'event' : 'service') + ' with its tasks and schedules? Attendance history is kept.')) {
-      act('deleteService', { id: sid });
-    }
-  });
-  $('addT').onclick = () => editTask(null);
-  document.querySelectorAll('[data-pick]').forEach(b => {
-    b.onclick = () => {
-      APP.sid = b.dataset.pick;
-      const picked = svcById(APP.sid);
-      APP.wk = isEventSvc(picked) ? picked.date : null;
-      bar();
-      render();
-    };
-  });
-  document.querySelectorAll('[data-delsvc]').forEach(b => {
-    b.onclick = () => {
-      const e = svcById(b.dataset.delsvc);
-      if (confirm('Delete the event "' + e.name + '"? Its schedule is removed. Attendance history is kept.')) {
-        act('deleteService', { id: e.id });
-      }
-    };
-  });
-  document.querySelectorAll('[data-edit]').forEach(b => {
-    b.onclick = () => editTask(b.dataset.edit);
-  });
-  document.querySelectorAll('[data-deltask]').forEach(b => {
-    b.onclick = () => {
-      if (confirm('Delete this task and its names in all dates?')) act('deleteTask', { id: b.dataset.deltask });
-    };
-  });
-}
-
-function editTask(id) {
-  const t = id ? APP.data.tasks.find(x => x.id === id) : { name: '', description: '' };
-  const name = prompt('Task title', t.name);
-  if (!name) return;
-  const description = prompt('Description (optional)', t.description || '');
-  if (description === null) return;
-  act('saveTask', { task: { id: id || null, serviceId: APP.sid, name: name, description: description } });
 }
 
 boot('admin-tasks.html', render);
 </script>
+<style>.openbtn{display:inline-block;background:#4f46e5;color:#fff;text-decoration:none;font-weight:600;font-size:.9rem;padding:8px 14px;border-radius:10px}</style>
 </body>
 </html>
