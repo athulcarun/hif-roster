@@ -86,7 +86,11 @@
   </div>
 
   <div class="card">
-    <button type="button" class="primary go" id="printBtn">Print or save as PDF</button>
+    <button type="button" class="primary go" id="printBtn">Export to PDF</button>
+    <div class="row2" style="margin-top:8px">
+      <button type="button" id="txtBtn" style="flex:1">Export to text</button>
+      <button type="button" id="pngBtn" style="flex:1">Export to PNG</button>
+    </div>
     <p class="hint">In the print window, choose <b>Save as PDF</b> as the destination to make a PDF file. Each selected week prints on its own page.</p>
   </div>
 </div>
@@ -160,14 +164,18 @@ function renderDates() {
 
 function init() {
   $('svc').innerHTML = DATA.services.map(s => `<option value="${esc(s.id)}">${esc(svcLabel(s))}</option>`).join('');
+  const savedP = localStorage.getItem('hifPubSvc');
+  if (savedP && DATA.services.some(x => x.id === savedP)) $('svc').value = savedP;
   renderDates();
 
-  $('svc').onchange = () => { renderDates(); renderTasks(); build(); };
+  $('svc').onchange = () => { localStorage.setItem('hifPubSvc', $('svc').value); renderDates(); renderTasks(); build(); };
   $('dates').onchange = build;
   $('tasks').onchange = build;
   $('short').onchange = build;
   $('footer').onchange = build;
   $('printBtn').onclick = () => { build(); window.print(); };
+  $('txtBtn').onclick = exportText;
+  $('pngBtn').onclick = exportPNG;
 
   document.querySelectorAll('[data-all]').forEach(b => b.onclick = () => setAll(b.dataset.all, true));
   document.querySelectorAll('[data-none]').forEach(b => b.onclick = () => setAll(b.dataset.none, false));
@@ -234,6 +242,142 @@ function pageFor(svcName, sid, ws, tasks, names, useShort, showFooter) {
     ${showFooter ? `<div class="pfoot">Printed ${todayLabel()}</div>` : ''}
   </section>`;
 }
+
+/* ---------- Export: PDF (browser), text, and PNG ---------- */
+
+function planNow() {
+  const sid = $('svc').value;
+  const svcName = (DATA.services.find(s => s.id === sid) || {}).name || '';
+  const chosen = new Set([...$('tasks').querySelectorAll('input:checked')].map(i => i.value));
+  const tasks = serviceTasks().filter(t => chosen.has(t.id));
+  const weeks = [...$('dates').querySelectorAll('input:checked')].map(i => i.value).sort();
+  const names = Object.fromEntries(DATA.people.map(p => [p.id, p.name]));
+  return { sid, svcName, tasks, weeks, names, useShort: $('short').checked };
+}
+
+function rowsFor(plan, ws) {
+  return plan.tasks.map(t => {
+    const label = plan.useShort && SHORT[t.name] ? SHORT[t.name] : t.name;
+    const ppl = DATA.schedule
+      .filter(r => r.serviceId === plan.sid && r.weekStart === ws && r.taskId === t.id)
+      .map(r => plan.names[r.personId] || '?')
+      .sort();
+    return { label, names: ppl.join(', ') };
+  });
+}
+
+function fileSafe(s) {
+  return String(s).replace(/[\\/:*?"<>|]/g, '_');
+}
+
+function textFor(plan) {
+  return plan.weeks.map(ws => {
+    const head = plan.svcName + ' — Week of ' + fmt(ws);
+    const body = rowsFor(plan, ws).map(r => r.label + ': ' + (r.names || '—')).join('\n');
+    return head + '\n' + body;
+  }).join('\n\n');
+}
+
+function showText(txt, filename) {
+  document.body.insertAdjacentHTML('beforeend',
+    '<div id="txtOv" style="position:fixed;inset:0;background:rgba(15,23,42,.5);display:flex;align-items:center;justify-content:center;padding:16px;z-index:60">' +
+    '<div style="background:#fff;border-radius:16px;padding:16px;width:100%;max-width:640px">' +
+    '<h2 style="margin:0 0 8px;font-size:1.1rem;color:#312e81">Export to text</h2>' +
+    '<textarea id="txtArea" style="width:100%;height:320px;font:inherit;font-size:.95rem;padding:10px;border:1px solid #cbd5e1;border-radius:10px"></textarea>' +
+    '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">' +
+    '<button class="primary" id="txtCopy" style="flex:1">Copy text</button>' +
+    '<button id="txtDl" style="flex:1">Download .txt</button>' +
+    '<button id="txtClose">Close</button></div></div></div>');
+  $('txtArea').value = txt;
+  $('txtCopy').onclick = () => {
+    const done = () => alert('Copied. You can paste it anywhere.');
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(txt).then(done, () => { $('txtArea').select(); document.execCommand('copy'); done(); });
+    } else {
+      $('txtArea').select(); document.execCommand('copy'); done();
+    }
+  };
+  $('txtDl').onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([txt], { type: 'text/plain' }));
+    a.download = fileSafe(filename) + '.txt';
+    a.click();
+  };
+  $('txtClose').onclick = () => $('txtOv').remove();
+}
+
+function exportText() {
+  const plan = planNow();
+  if (!plan.weeks.length || !plan.tasks.length) return alert('Choose at least one date and one task first.');
+  showText(textFor(plan), plan.svcName + ' ' + plan.weeks.join(' '));
+}
+
+function wrapText(ctx, text, maxW) {
+  const words = String(text || '').split(' ');
+  const lines = [];
+  let line = '';
+  words.forEach(w => {
+    const t = line ? line + ' ' + w : w;
+    if (line && ctx.measureText(t).width > maxW) { lines.push(line); line = w; }
+    else line = t;
+  });
+  if (line || !lines.length) lines.push(line);
+  return lines;
+}
+
+// One PNG per selected date. Each one is a single page.
+function exportPNG() {
+  const plan = planNow();
+  if (!plan.weeks.length || !plan.tasks.length) return alert('Choose at least one date and one task first.');
+  const W = 1200, pad = 48, colT = 380, gap = 24, colN = W - pad * 2 - colT - gap;
+  plan.weeks.forEach(ws => {
+    const rows = rowsFor(plan, ws);
+    const measure = document.createElement('canvas').getContext('2d');
+    const lh = 34, rowPad = 18;
+    const layout = rows.map(r => {
+      measure.font = 'bold 26px Arial';
+      const tl = wrapText(measure, r.label, colT);
+      measure.font = '24px Arial';
+      const nl = wrapText(measure, r.names || '—', colN);
+      return { tl, nl, h: Math.max(tl.length, nl.length) * lh + rowPad * 2 };
+    });
+    const headH = 130;
+    const H = headH + layout.reduce((a, r) => a + r.h, 0) + pad;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#312e81';
+    ctx.font = 'bold 40px Arial';
+    ctx.fillText(plan.svcName, pad, pad + 40);
+    ctx.fillStyle = '#475569';
+    ctx.font = '26px Arial';
+    ctx.fillText('Week of ' + fmt(ws), pad, pad + 80);
+    ctx.fillStyle = '#312e81';
+    ctx.fillRect(pad, headH - 14, W - pad * 2, 3);
+    let y = headH;
+    layout.forEach((r, i) => {
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 26px Arial';
+      r.tl.forEach((l, k) => ctx.fillText(l, pad, y + rowPad + 26 + k * lh));
+      ctx.fillStyle = '#1e293b';
+      ctx.font = '24px Arial';
+      r.nl.forEach((l, k) => ctx.fillText(l, pad + colT + gap, y + rowPad + 24 + k * lh));
+      y += r.h;
+      ctx.fillStyle = '#d1d5db';
+      ctx.fillRect(pad, y, W - pad * 2, 2);
+    });
+    canvas.toBlob(blob => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = fileSafe(plan.svcName + ' ' + ws) + '.png';
+      a.click();
+    }, 'image/png');
+  });
+}
+
 </script>
 </body>
 </html>

@@ -21,7 +21,9 @@ document.head.insertAdjacentHTML('beforeend', `<style>
   select,input[type=text],input[type=password],input[type=date]{font:inherit;font-size:.95rem;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:#0f172a;max-width:100%}
   .card select{width:100%;margin-top:6px}
   button{font:inherit;font-size:.9rem;border:0;border-radius:10px;padding:8px 13px;background:#e2e8f0;color:#0f172a;cursor:pointer;margin:3px 4px 3px 0}
-  button.primary{background:#4f46e5;color:#fff}
+  button.primary{background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;font-weight:800;font-size:1rem;padding:13px 20px;border-radius:12px;box-shadow:0 4px 14px rgba(79,70,229,.35);letter-spacing:.01em}
+  button.primary:hover{filter:brightness(1.08)}
+  button.primary:active{transform:translateY(1px)}
   button.danger{background:#fee2e2;color:#991b1b}
   button.x{background:transparent;color:#64748b;padding:0 4px;font-size:1.05rem;margin:0}
   .actions{display:flex;flex-wrap:wrap;gap:4px;margin:10px 0}
@@ -140,8 +142,24 @@ function weekList() {
   return APP.data[APP.weekKey] || APP.data.weeks;
 }
 
+// Remember the service or event the admin is working on, so it stays selected after a reload.
+function rememberFocus() {
+  try {
+    localStorage.setItem('hifFocus', JSON.stringify({ sid: APP.sid, wk: APP.wk }));
+  } catch (e) {}
+}
+
 function bar() {
   const d = APP.data;
+  if (!APP.sid) {
+    try {
+      const saved = JSON.parse(localStorage.getItem('hifFocus') || 'null');
+      if (saved && saved.sid && d.services.some(s => s.id === saved.sid)) {
+        APP.sid = saved.sid;
+        if (saved.wk) APP.wk = saved.wk;
+      }
+    } catch (e) {}
+  }
   if (!d.services.some(s => s.id === APP.sid)) APP.sid = d.services[0] ? d.services[0].id : null;
   const weeks = weekList();
   if (!weeks.some(w => w.weekStart === APP.wk)) {
@@ -154,7 +172,7 @@ function bar() {
     <select id="wSel">${weeks.map(w => `<option value="${w.weekStart}">${fmt(w.weekStart)} · ${w.status === 'future' ? 'Upcoming' : w.status === 'current' ? 'This week' : 'Past'}</option>`).join('')}</select>`;
   $('sSel').value = APP.sid || '';
   $('wSel').value = APP.wk || '';
-  $('sSel').onchange = () => { APP.sid = $('sSel').value; APP.wk = null; bar(); APP.render(); };
+  $('sSel').onchange = () => { APP.sid = $('sSel').value; APP.wk = null; rememberFocus(); bar(); APP.render(); };
   $('wSel').onchange = () => { APP.wk = $('wSel').value; APP.render(); };
 }
 
@@ -185,9 +203,9 @@ async function act(action, data) {
 }
 
 // True while the selected date can still be changed.
+// Editing is always allowed, for every date, list, and schedule.
 function isFuture() {
-  const w = weekList().find(x => x.weekStart === APP.wk);
-  return !!w && w.status !== 'past';
+  return true;
 }
 
 function nameOf(id) {

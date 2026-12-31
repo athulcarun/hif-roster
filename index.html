@@ -186,7 +186,9 @@ function dateLabel(w) {
 
 function initRoster() {
   $('svc').innerHTML = DATA.services.map(s => `<option value="${esc(s.id)}">${esc(svcLabel(s))}</option>`).join('');
-  $('svc').onchange = () => { fillRosterDates(); renderRoster(); };
+  const savedSvc = localStorage.getItem('hifPubSvc');
+  if (savedSvc && DATA.services.some(s => s.id === savedSvc)) $('svc').value = savedSvc;
+  $('svc').onchange = () => { localStorage.setItem('hifPubSvc', $('svc').value); fillRosterDates(); renderRoster(); };
   $('wk').onchange = renderRoster;
   fillRosterDates();
   renderRoster();
@@ -307,9 +309,10 @@ function renderAttend() {
       <button class="submit" id="aSubmit">Submit</button>
     </div>`;
 
-  $('aSvc').value = firstSvc;
+  const savedA = localStorage.getItem('hifPubSvc');
+  $('aSvc').value = savedA && svcs.some(s => s.id === savedA) ? savedA : firstSvc;
   fillAttendDates();
-  $('aSvc').onchange = () => { fillAttendDates(); revalidate(); drawPeople(); };
+  $('aSvc').onchange = () => { localStorage.setItem('hifPubSvc', $('aSvc').value); fillAttendDates(); revalidate(); drawPeople(); };
   $('aWk').onchange = () => { revalidate(); drawPeople(); };
   $('aSearch').oninput = () => { setMsg(''); drawPeople(); };
   $('aGuests').oninput = () => { checkGuests(); updateCount(); };

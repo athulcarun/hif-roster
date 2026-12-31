@@ -107,7 +107,7 @@ function renderPublic(s) {
     })
     .sort((x, y) => x.name.localeCompare(y.name));
   const today = d.today;
-  const open = s.date >= today;
+  const open = true;
 
   $('main').innerHTML = `
     <a class="backlink" href="admin-people.html">← Back to People & team</a>
