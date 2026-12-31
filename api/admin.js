@@ -2,7 +2,7 @@ const db = require('../lib/sheets');
 const W = require('../lib/weeks');
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '5050';
-const TABS = ['People', 'Services', 'Team', 'Tasks', 'Schedule'];
+const TABS = ['People', 'Services', 'Team', 'Tasks', 'Schedule', 'Attendance', 'Submissions'];
 const attempts = new Map();
 
 function httpError(status, message) {
@@ -23,6 +23,7 @@ function guard(req, pw) {
 }
 
 const clean = s => String(s == null ? '' : s).trim();
+const parts = s => String(s || '').split('|').filter(Boolean);
 
 function shuffle(arr) {
   for (let i = arr.length - 1; i > 0; i--) {
@@ -39,10 +40,27 @@ async function run(b, d, info) {
     team: d.Team,
     tasks: d.Tasks,
     schedule: d.Schedule,
+    attendance: d.Attendance,
+    submissions: d.Submissions,
     weeks: info.weeks
   });
   const needFuture = ws => {
     if (!W.isFuture(ws, info)) throw httpError(400, 'Only upcoming weeks can be changed.');
+  };
+  const needOpen = ws => {
+    if (!W.isOpen(ws, info)) throw httpError(400, 'Attendance can only be changed for the current and upcoming weeks.');
+  };
+  const addNewPerson = name => {
+    const p = { id: db.newId('p'), name };
+    d.People.push(p);
+    d.Services.forEach(s => d.Team.push({ serviceId: s.id, personId: p.id, on: true }));
+    return p;
+  };
+  const findByName = name => d.People.find(p => p.name.toLowerCase() === name.toLowerCase());
+  const hasAtt = (sid, wk, pid) =>
+    d.Attendance.some(a => a.serviceId === sid && a.weekStart === wk && a.personId === pid);
+  const addAtt = (sid, wk, pid, source) => {
+    if (!hasAtt(sid, wk, pid)) d.Attendance.push({ serviceId: sid, weekStart: wk, personId: pid, source });
   };
 
   switch (b.action) {
@@ -52,9 +70,7 @@ async function run(b, d, info) {
     case 'addPerson': {
       const name = clean(b.name);
       if (!name) throw httpError(400, 'Name is required.');
-      const p = { id: db.newId('p'), name };
-      d.People.push(p);
-      d.Services.forEach(s => d.Team.push({ serviceId: s.id, personId: p.id, on: true }));
+      addNewPerson(name);
       await db.write('People', d.People);
       await db.write('Team', d.Team);
       return { ok: true };
@@ -74,9 +90,15 @@ async function run(b, d, info) {
       d.People = d.People.filter(p => p.id !== b.id);
       d.Team = d.Team.filter(t => t.personId !== b.id);
       d.Schedule = d.Schedule.filter(r => !(r.personId === b.id && W.isFuture(r.weekStart, info)));
+      d.Attendance = d.Attendance.filter(a => a.personId !== b.id);
+      d.Submissions.forEach(s => {
+        s.personIds = parts(s.personIds).filter(id => id !== b.id).join('|');
+      });
       await db.write('People', d.People);
       await db.write('Team', d.Team);
       await db.write('Schedule', d.Schedule);
+      await db.write('Attendance', d.Attendance);
+      await db.write('Submissions', d.Submissions);
       return { ok: true };
     }
 
@@ -104,10 +126,14 @@ async function run(b, d, info) {
       d.Team = d.Team.filter(t => t.serviceId !== b.id);
       d.Tasks = d.Tasks.filter(t => t.serviceId !== b.id);
       d.Schedule = d.Schedule.filter(r => r.serviceId !== b.id);
+      d.Attendance = d.Attendance.filter(a => a.serviceId !== b.id);
+      d.Submissions = d.Submissions.filter(s => s.serviceId !== b.id);
       await db.write('Services', d.Services);
       await db.write('Team', d.Team);
       await db.write('Tasks', d.Tasks);
       await db.write('Schedule', d.Schedule);
+      await db.write('Attendance', d.Attendance);
+      await db.write('Submissions', d.Submissions);
       return { ok: true };
     }
 
@@ -238,9 +264,76 @@ async function run(b, d, info) {
       return { ok: true };
     }
 
+    // ---------- Attendance ----------
+
+    case 'setPresent': {
+      needOpen(b.weekStart);
+      if (!d.People.some(p => p.id === b.personId)) throw httpError(404, 'Person not found.');
+      if (b.present) {
+        addAtt(b.serviceId, b.weekStart, b.personId, 'admin');
+      } else {
+        d.Attendance = d.Attendance.filter(a => !(
+          a.serviceId === b.serviceId && a.weekStart === b.weekStart && a.personId === b.personId));
+      }
+      await db.write('Attendance', d.Attendance);
+      return { ok: true };
+    }
+
+    case 'addNewcomer': {
+      needOpen(b.weekStart);
+      const name = clean(b.name);
+      if (!name) throw httpError(400, 'Name is required.');
+      let p = findByName(name);
+      if (!p) p = addNewPerson(name);
+      addAtt(b.serviceId, b.weekStart, p.id, 'admin');
+      await db.write('People', d.People);
+      await db.write('Team', d.Team);
+      await db.write('Attendance', d.Attendance);
+      return { ok: true };
+    }
+
+    case 'verifySubmission': {
+      const sub = d.Submissions.find(s => s.id === b.id);
+      if (!sub) throw httpError(404, 'Submission not found.');
+      needOpen(sub.weekStart);
+      parts(sub.personIds).forEach(pid => {
+        if (d.People.some(p => p.id === pid)) addAtt(sub.serviceId, sub.weekStart, pid, 'public');
+      });
+      parts(sub.guests).forEach(g => {
+        const name = clean(g);
+        if (!name) return;
+        let p = findByName(name);
+        if (!p) p = addNewPerson(name);
+        addAtt(sub.serviceId, sub.weekStart, p.id, 'public');
+      });
+      d.Submissions = d.Submissions.filter(s => s.id !== b.id);
+      await db.write('People', d.People);
+      await db.write('Team', d.Team);
+      await db.write('Attendance', d.Attendance);
+      await db.write('Submissions', d.Submissions);
+      return { ok: true };
+    }
+
+    case 'dismissSubmission': {
+      d.Submissions = d.Submissions.filter(s => s.id !== b.id);
+      await db.write('Submissions', d.Submissions);
+      return { ok: true };
+    }
+
     default:
       throw httpError(400, 'Unknown action.');
   }
+}
+
+// Keep only the weeks the app still uses: the eight-week window for schedules,
+// and the current and upcoming weeks for attendance and submissions.
+async function prune(d, info) {
+  const sched = d.Schedule.filter(r => W.isInWindow(r.weekStart, info));
+  if (sched.length !== d.Schedule.length) { d.Schedule = sched; await db.write('Schedule', sched); }
+  const att = d.Attendance.filter(a => W.isOpen(a.weekStart, info));
+  if (att.length !== d.Attendance.length) { d.Attendance = att; await db.write('Attendance', att); }
+  const subs = d.Submissions.filter(s => W.isOpen(s.weekStart, info));
+  if (subs.length !== d.Submissions.length) { d.Submissions = subs; await db.write('Submissions', subs); }
 }
 
 module.exports = async (req, res) => {
@@ -251,11 +344,7 @@ module.exports = async (req, res) => {
     await db.ensureReady();
     const info = W.windowInfo();
     const d = await db.readAll(TABS);
-    const kept = d.Schedule.filter(r => W.isInWindow(r.weekStart, info));
-    if (kept.length !== d.Schedule.length) {
-      d.Schedule = kept;
-      await db.write('Schedule', kept);
-    }
+    await prune(d, info);
     const result = await run(body, d, info);
     res.setHeader('Cache-Control', 'no-store');
     res.status(200).json(result || { ok: true });
