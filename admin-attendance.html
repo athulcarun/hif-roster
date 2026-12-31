@@ -14,6 +14,7 @@
   .tag.member{background:#e0e7ff;color:#3730a3}
   .tag.new{background:#dcfce7;color:#166534}
   .tag.nc{background:#fef3c7;color:#92400e}
+  .tag.reg{background:#e0f2fe;color:#075985}
   .numbered{margin:0;padding:0 0 0 2px;list-style:none;counter-reset:n}
   .numbered li{counter-increment:n;display:flex;align-items:center;gap:10px;background:#fff;border-radius:10px;padding:9px 12px;margin:5px 0;box-shadow:0 1px 2px rgba(15,23,42,.05)}
   .numbered li::before{content:counter(n);min-width:26px;height:26px;border-radius:50%;background:#eef2ff;color:#3730a3;font-weight:700;display:grid;place-items:center;font-size:.85rem;flex:none}
@@ -44,12 +45,14 @@
     <div id="status"></div>
     <div id="pending"></div>
 
-    <h3>Quick add <span class="count" id="qnote"></span></h3>
+    <h3 id="addTitle">Quick add <span class="count" id="qnote"></span></h3>
     <input id="q" class="qbox" type="text" placeholder="Type a first letter or a name…" autocomplete="off">
     <div class="msgline" id="qmsg"></div>
     <div id="sugg" class="sugg"></div>
 
-    <h3>Present <span class="count" id="pc"></span></h3>
+    <div id="registeredBox"></div>
+
+    <h3 id="presentTitle">Present <span class="count" id="pc"></span></h3>
     <div id="present"></div>
 
     <h3>Did not join <span class="count" id="ac"></span></h3>
@@ -62,52 +65,55 @@
 
 <script src="/shared.js"></script>
 <script>
-APP.weekKey = 'attWeeks';
 const parts = s => String(s || '').split('|').filter(Boolean);
 
-function attWeek() {
-  return (APP.data.attWeeks || []).find(x => x.weekStart === APP.wk);
+function publicMode() {
+  const s = svcById(APP.sid);
+  return !!s && s.kind === 'public';
 }
-function openWeek() {
-  const w = attWeek();
-  return !!w && w.status !== 'past';
+
+// Everyone who can be checked in for this service or event.
+function poolFor() {
+  return publicMode() ? (APP.data.publicPeople || []).filter(p => !p.hidden) : APP.data.people.filter(p => !p.hidden);
 }
-function presentIds() {
-  return new Set(APP.data.attendance
-    .filter(a => a.serviceId === APP.sid && a.weekStart === APP.wk)
-    .map(a => a.personId));
-}
-function newcomerIds() {
-  return new Set((APP.data.newcomers || []).map(n => n.personId));
+
+function rows() {
+  return APP.data.attendance.filter(a => a.serviceId === APP.sid && a.weekStart === APP.wk);
 }
 
 function render() {
   if (!APP.sid) {
-    $('pending').innerHTML = '<p class="note">Add a service first on the Tasks & services page.</p>';
+    $('pending').innerHTML = '<p class="note">Add a service or event first.</p>';
     return;
   }
-  const open = openWeek();
-  const pres = presentIds();
-  const nc = newcomerIds();
+  const open = isFuture();
+  const isPub = publicMode();
+  const all = rows();
+  const checked = all.filter(a => a.present !== false);
+  const registered = all.filter(a => a.present === false);
+  const checkedIds = new Set(checked.map(a => a.personId));
   const subs = APP.data.submissions.filter(s => s.serviceId === APP.sid && s.weekStart === APP.wk);
+  const nc = new Set((APP.data.newcomers || []).map(n => n.personId));
 
-  $('status').innerHTML = open ? '' : '<div class="readonly">This week has passed. You can view it, but attendance cannot be changed.</div>';
+  $('status').innerHTML = open ? '' : '<div class="readonly">This date has passed. You can view it, but attendance cannot be changed.</div>';
   $('q').disabled = !open;
-  $('q').placeholder = open ? 'Type a first letter or a name…' : 'This week is closed for attendance';
+  $('q').placeholder = open ? 'Type a first letter or a name…' : 'This date is closed for attendance';
+  $('addTitle').firstChild.textContent = isPub ? 'Quick add (public list) ' : 'Quick add ';
 
-  // Submissions from the public page, numbered
+  // Pending submissions from the app, numbered
   if (subs.length) {
     const items = subs.map(s => {
-      const names = parts(s.personIds).map(id => ({ name: nameOf(id), tag: nc.has(id) ? 'nc' : 'member' }));
-      const newOnes = parts(s.guests).map(g => ({ name: g, tag: 'new' }));
-      const flagged = new Set(parts(s.newcomers).map(n => n.toLowerCase()));
-      const all = [...names, ...newOnes];
-      const lines = all.map(x => `${esc(x.name)} <span class="tag ${x.tag}">${x.tag === 'member' ? 'Member' : x.tag === 'nc' ? 'Newcomer' : (flagged.has(x.name.toLowerCase()) ? 'Newcomer' : 'New name')}</span>`).join('<br>');
+      const lines = isPub
+        ? parts(s.guests).map(g => ({ name: g, tag: 'reg', label: 'Registration' }))
+        : [
+            ...parts(s.personIds).map(id => ({ name: nameOf(id), tag: nc.has(id) ? 'nc' : 'member', label: nc.has(id) ? 'Newcomer' : 'Member' })),
+            ...parts(s.guests).map(g => ({ name: g, tag: 'new', label: parts(s.newcomers).some(n => n.toLowerCase() === g.toLowerCase()) ? 'Newcomer' : 'New name' }))
+          ];
       return `<div class="card subcard">
         <div class="sub">Submitted ${new Date(s.submittedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>
-        <div style="margin:8px 0">${lines || '—'}</div>
+        <div style="margin:8px 0">${lines.map(x => `${esc(x.name)} <span class="tag ${x.tag}">${esc(x.label)}</span>`).join('<br>') || '—'}</div>
         <div class="actions">
-          ${open ? `<button class="primary" data-verify="${s.id}">Verify & add</button>` : ''}
+          ${open ? `<button class="primary" data-verify="${s.id}">${isPub ? 'Add to registrations' : 'Verify & add'}</button>` : ''}
           <button class="danger" data-dismiss="${s.id}">Dismiss</button>
         </div>
       </div>`;
@@ -117,21 +123,44 @@ function render() {
     $('pending').innerHTML = '';
   }
 
+  // Public events: registered people who have not yet been checked in
+  if (isPub) {
+    const reg = registered
+      .map(a => ({ id: a.personId, name: nameOf(a.personId) }))
+      .sort((x, y) => x.name.localeCompare(y.name));
+    $('registeredBox').innerHTML = reg.length
+      ? `<h3>Registered, not yet checked in <span class="count">· ${reg.length}</span></h3>
+         <ol class="numbered">${reg.map(p => `<li><span class="lbl">${esc(p.name)} <span class="tag reg">Registered</span></span>
+           ${open ? `<button class="primary" data-checkin="${p.id}">Check in</button>` : ''}
+           ${open ? `<button class="x" data-rm="${p.id}" title="Remove">×</button>` : ''}</li>`).join('')}</ol>`
+      : '';
+  } else {
+    $('registeredBox').innerHTML = '';
+  }
+
   // Present list, numbered
-  const pl = [...pres]
-    .map(id => ({ id, name: nameOf(id) }))
+  const pl = checked
+    .map(a => ({ id: a.personId, name: nameOf(a.personId) }))
     .sort((x, y) => x.name.localeCompare(y.name));
   $('pc').textContent = pl.length ? `· ${pl.length}` : '';
   $('present').innerHTML = pl.length
-    ? `<ol class="numbered">${pl.map(p => `<li><span class="lbl">${esc(p.name)}${nc.has(p.id) ? ' <span class="tag nc">Newcomer</span>' : ''}</span>${open ? `<button data-rm="${p.id}" class="x" title="Remove">×</button>` : ''}</li>`).join('')}</ol>`
-    : '<p class="empty">No one marked yet.</p>';
+    ? `<ol class="numbered">${pl.map(p => `<li><span class="lbl">${esc(p.name)}${nc.has(p.id) ? ' <span class="tag nc">Newcomer</span>' : ''}</span>${open ? `<button class="x" data-rm="${p.id}" title="Remove">×</button>` : ''}</li>`).join('')}</ol>`
+    : '<p class="empty">No one checked in yet.</p>';
 
-  // Did not join: only people who are turned on for this service
-  const absent = teamIds().filter(id => !pres.has(id)).map(id => nameOf(id));
+  // Did not join
+  let absent;
+  if (isPub) {
+    // Public events: registrations that have not arrived
+    absent = registered.filter(a => !checkedIds.has(a.personId)).map(a => nameOf(a.personId));
+  } else {
+    // Church services and events: people turned on for this service who are not present
+    absent = teamIds().filter(id => !checkedIds.has(id)).map(nameOf);
+  }
+  absent.sort((a, b) => a.localeCompare(b));
   $('ac').textContent = absent.length ? `· ${absent.length}` : '';
   $('absent').innerHTML = absent.length
     ? `<ol class="numbered">${absent.map(n => `<li><span class="lbl">${esc(n)}</span></li>`).join('')}</ol>`
-    : '<p class="empty">Everyone turned on for this service has joined.</p>';
+    : '<p class="empty">Everyone expected has joined.</p>';
 
   drawSugg();
 }
@@ -144,64 +173,76 @@ function drawSugg() {
   const raw = $('q').value.trim();
   const q = raw.toLowerCase();
   $('qmsg').textContent = '';
-  if (!APP.data || !APP.sid || !q || !openWeek()) {
+  if (!APP.data || !APP.sid || !q || !isFuture()) {
     $('sugg').innerHTML = '';
     $('qnote').textContent = '';
     return;
   }
-  const pres = presentIds();
-  const exactPerson = APP.data.people.find(p => p.name.toLowerCase() === q);
-  if (exactPerson && pres.has(exactPerson.id)) {
+  const inList = new Set(rows().map(a => a.personId));
+  const pool = poolFor();
+  const exact = pool.find(p => p.name.toLowerCase() === q);
+  if (exact && rows().some(a => a.personId === exact.id && a.present !== false)) {
     $('qmsg').textContent = 'Already marked.';
+  } else if (exact && rows().some(a => a.personId === exact.id)) {
+    $('qmsg').textContent = 'Already registered. Check them in below.';
   }
-  const matches = APP.data.people
-    .filter(p => !pres.has(p.id) && !p.hidden && matchesStart(p.name, q))
+  const matches = pool
+    .filter(p => !inList.has(p.id) && matchesStart(p.name, q))
     .sort((a, b) => a.name.localeCompare(b.name))
     .slice(0, 30);
   $('qnote').textContent = matches.length ? `${matches.length} match${matches.length === 1 ? '' : 'es'}` : '';
 
   let h = matches.map(p => `<button data-addp="${p.id}">${esc(p.name)}</button>`).join('');
-  if (!exactPerson) {
-    h += `<button class="new" data-newc="1">+ Add “${esc(raw)}” as a new person</button>
-      <label class="sub" style="display:flex;align-items:center;gap:6px;margin:2px 4px 8px"><input type="checkbox" id="qNC"> Newcomer (add to the Newcomers list)</label>`;
+  if (!exact) {
+    h += `<button class="new" data-newc="1">+ Add “${esc(raw)}” as a new ${publicMode() ? 'public person' : 'person'}</button>`;
+    if (!publicMode()) {
+      h += `<label class="sub" style="display:flex;align-items:center;gap:6px;margin:2px 4px 8px"><input type="checkbox" id="qNC"> Newcomer (add to the Newcomers list)</label>`;
+    }
   }
   $('sugg').innerHTML = h;
 }
 
 function printAttendance() {
-  const sname = (APP.data.services.find(s => s.id === APP.sid) || {}).name || '';
-  const w = attWeek();
-  const pres = [...presentIds()].map(nameOf).sort((a, b) => a.localeCompare(b));
-  const absent = teamIds().filter(id => !presentIds().has(id)).map(nameOf);
+  const s = svcById(APP.sid) || {};
+  const all = rows();
+  const checked = all.filter(a => a.present !== false).map(a => nameOf(a.personId)).sort((a, b) => a.localeCompare(b));
+  const checkedIds = new Set(all.filter(a => a.present !== false).map(a => a.personId));
+  const absent = publicMode()
+    ? all.filter(a => a.present === false && !checkedIds.has(a.personId)).map(a => nameOf(a.personId))
+    : teamIds().filter(id => !checkedIds.has(id)).map(nameOf);
+  absent.sort((a, b) => a.localeCompare(b));
   const list = arr => arr.length ? `<ol>${arr.map(n => `<li>${esc(n)}</li>`).join('')}</ol>` : '<div class="none">None</div>';
+  const kind = s.kind === 'public' ? 'Public event' : s.kind === 'church' ? 'Church event' : 'Service';
   $('printArea').innerHTML = `
-    <h1>${esc(sname)}</h1>
-    <div class="sub2">Attendance · Week of ${w ? fmt(w.weekStart) : ''}</div>
-    <h2>Present (${pres.length})</h2>
-    ${list(pres)}
-    <h2>Did not join (${absent.length})</h2>
+    <h1>${esc(s.name || '')}</h1>
+    <div class="sub2">${kind} · ${fmt(APP.wk)}</div>
+    <h2>Present (${checked.length})</h2>
+    ${list(checked)}
+    <h2>${publicMode() ? 'Registered, not checked in' : 'Did not join'} (${absent.length})</h2>
     ${list(absent)}`;
   window.print();
 }
 
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-addp],[data-newc],[data-rm],[data-verify],[data-dismiss],#printBtn');
+  const t = e.target.closest('[data-addp],[data-newc],[data-rm],[data-checkin],[data-verify],[data-dismiss],#printBtn');
   if (!t) return;
   const base = { serviceId: APP.sid, weekStart: APP.wk };
   if (t.id === 'printBtn') {
     printAttendance();
   } else if (t.dataset.addp) {
-    const pres = presentIds();
-    if (pres.has(t.dataset.addp)) { $('qmsg').textContent = 'Already marked.'; return; }
+    const exists = rows().find(a => a.personId === t.dataset.addp);
+    if (exists && exists.present !== false) { $('qmsg').textContent = 'Already marked.'; return; }
     $('q').value = '';
-    act('setPresent', { ...base, personId: t.dataset.addp, present: true });
+    act('checkIn', { ...base, personId: t.dataset.addp });
+  } else if (t.dataset.checkin) {
+    act('checkIn', { ...base, personId: t.dataset.checkin });
   } else if (t.dataset.newc) {
     const name = $('q').value.trim();
     const newcomer = !!($('qNC') && $('qNC').checked);
     $('q').value = '';
     act('addNewcomer', { ...base, name, newcomer });
   } else if (t.dataset.rm) {
-    act('setPresent', { ...base, personId: t.dataset.rm, present: false });
+    act('setPresent', { ...base, personId: t.dataset.rm });
   } else if (t.dataset.verify) {
     act('verifySubmission', { id: t.dataset.verify });
   } else if (t.dataset.dismiss) {

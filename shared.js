@@ -18,7 +18,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
   .wrap{max-width:820px;margin:0 auto;padding:14px 16px}
   .bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px}
   .bar select{flex:1;min-width:200px}
-  select,input[type=text],input[type=password]{font:inherit;font-size:.95rem;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:#0f172a;max-width:100%}
+  select,input[type=text],input[type=password],input[type=date]{font:inherit;font-size:.95rem;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:#0f172a;max-width:100%}
   .card select{width:100%;margin-top:6px}
   button{font:inherit;font-size:.9rem;border:0;border-radius:10px;padding:8px 13px;background:#e2e8f0;color:#0f172a;cursor:pointer;margin:3px 4px 3px 0}
   button.primary{background:#4f46e5;color:#fff}
@@ -43,9 +43,11 @@ document.head.insertAdjacentHTML('beforeend', `<style>
   .tile b{display:block;color:#312e81;margin-bottom:4px}
   .tile span{font-size:.88rem;color:#64748b}
   .ov{position:fixed;inset:0;background:rgba(15,23,42,.5);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
-  .ovbox{background:#fff;border-radius:16px;padding:24px;width:100%;max-width:320px}
-  .ovbox input{width:100%;margin-bottom:10px}
-  .ovbox button{width:100%;margin:0}
+  .ovbox{background:#fff;border-radius:16px;padding:22px;width:100%;max-width:360px}
+  .ovbox label{display:block;font-size:.8rem;font-weight:700;color:#4f46e5;text-transform:uppercase;letter-spacing:.06em;margin:10px 0 4px}
+  .ovbox input,.ovbox select{width:100%}
+  .ovbox .row{display:flex;gap:8px;margin-top:14px}
+  .ovbox .row button{flex:1;margin:0}
   .err{color:#b91c1c;font-size:.9rem;min-height:1.2em}
 </style>`);
 
@@ -102,7 +104,7 @@ function header(active) {
     ['admin-task.html', 'By task'],
     ['admin-person.html', 'By person'],
     ['admin-people.html', 'People & team'],
-    ['admin-tasks.html', 'Tasks & services'],
+    ['admin-tasks.html', 'Services & events'],
     ['admin-attendance.html', 'Attendance'],
     ['admin-newcomers.html', 'Newcomers']
   ];
@@ -112,26 +114,47 @@ function header(active) {
   </div>`;
 }
 
-// The week list the page works with: the schedule weeks by default,
-// or the longer attendance list when APP.weekKey is 'attWeeks'.
+function isEventSvc(s) {
+  return !!s && (s.kind === 'church' || s.kind === 'public');
+}
+
+function svcById(id) {
+  return (APP.data.services || []).find(s => s.id === id);
+}
+
+// Label for the service list. Events show their type and date.
+function svcLabel(s) {
+  if (s.kind === 'church') return `${s.name} · Church event · ${fmt(s.date)}`;
+  if (s.kind === 'public') return `${s.name} · Public event · ${fmt(s.date)}`;
+  return s.name;
+}
+
+// The dates the page works with. A one-time event has just its own date.
 function weekList() {
+  const s = svcById(APP.sid);
+  if (isEventSvc(s)) {
+    const today = APP.data.today;
+    const status = s.date > today ? 'future' : s.date === today ? 'current' : 'past';
+    return [{ weekStart: s.date, status }];
+  }
   return APP.data[APP.weekKey] || APP.data.weeks;
 }
 
 function bar() {
   const d = APP.data;
-  const weeks = weekList();
   if (!d.services.some(s => s.id === APP.sid)) APP.sid = d.services[0] ? d.services[0].id : null;
+  const weeks = weekList();
   if (!weeks.some(w => w.weekStart === APP.wk)) {
     const first = weeks.find(w => w.status === 'future') || weeks[0];
     APP.wk = first ? first.weekStart : null;
   }
+  const svcOptions = d.services.map(s => `<option value="${esc(s.id)}">${esc(svcLabel(s))}</option>`).join('');
   $('bar').innerHTML = `
-    <select id="sSel">${d.services.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select>
+    <select id="sSel">${svcOptions}</select>
     <select id="wSel">${weeks.map(w => `<option value="${w.weekStart}">${fmt(w.weekStart)} · ${w.status === 'future' ? 'Upcoming' : w.status === 'current' ? 'This week' : 'Past'}</option>`).join('')}</select>`;
   $('sSel').value = APP.sid || '';
   $('wSel').value = APP.wk || '';
-  $('sSel').onchange = () => { APP.sid = $('sSel').value; APP.render(); };
+  $('sSel').onchange = () => { APP.sid = $('sSel').value; APP.wk = null; bar(); APP.render(); };
   $('wSel').onchange = () => { APP.wk = $('wSel').value; APP.render(); };
 }
 
@@ -161,14 +184,14 @@ async function act(action, data) {
   }
 }
 
-// True while the selected week can still be changed (the current week and upcoming weeks).
+// True while the selected date can still be changed.
 function isFuture() {
-  const w = APP.data.weeks.find(x => x.weekStart === APP.wk);
+  const w = weekList().find(x => x.weekStart === APP.wk);
   return !!w && w.status !== 'past';
 }
 
 function nameOf(id) {
-  const p = APP.data.people.find(x => x.id === id);
+  const p = APP.data.people.find(x => x.id === id) || (APP.data.publicPeople || []).find(x => x.id === id);
   return p ? p.name : '?';
 }
 
@@ -181,16 +204,16 @@ function teamIds() {
 }
 
 function actionsHtml() {
-  if (!isFuture()) return '<div class="note">This week has passed, so it is read-only.</div>';
+  if (!isFuture()) return '<div class="note">This date has passed, so it is read-only.</div>';
   return `<div class="actions">
     <button class="primary" data-act="random">Random assign</button>
     <button data-act="clear">Clear unfixed</button>
-    <button class="danger" data-act="reset">Reset this week</button>
+    <button class="danger" data-act="reset">Reset this date</button>
   </div>`;
 }
 
 async function doRandom() {
-  if (!confirm('Randomly assign people to every unfixed spot for this week? Fixed names stay as they are.')) return;
+  if (!confirm('Randomly assign people to every unfixed spot for this date? Fixed names stay as they are.')) return;
   try {
     const r = await api('randomAssign', { serviceId: APP.sid, weekStart: APP.wk });
     alert(r.unfilled ? r.unfilled + ' spot(s) could not be filled. Not enough available people.' : 'Random assignment done.');
@@ -201,12 +224,12 @@ async function doRandom() {
 }
 
 async function doClear() {
-  if (!confirm('Clear every unfixed name for this week? Fixed names stay.')) return;
+  if (!confirm('Clear every unfixed name for this date? Fixed names stay.')) return;
   act('clearUnfixed', { serviceId: APP.sid, weekStart: APP.wk });
 }
 
 async function doReset() {
-  if (!confirm('Remove ALL names for this week, including fixed ones?')) return;
+  if (!confirm('Remove ALL names for this date, including fixed ones?')) return;
   act('resetWeek', { serviceId: APP.sid, weekStart: APP.wk });
 }
 
@@ -233,3 +256,44 @@ document.addEventListener('change', e => {
     act('addToTask', { serviceId: APP.sid, weekStart: APP.wk, taskId: el.value, personId: el.dataset.person });
   }
 });
+
+// Dialog to create a one-time event: name, type (church or public), and date.
+function eventDialog() {
+  const today = APP.data.today;
+  document.body.insertAdjacentHTML('beforeend', `<div class="ov" id="evOv"><div class="ovbox">
+    <h2 style="margin:0 0 6px;color:#312e81;font-size:1.15rem">New one-time event</h2>
+    <label for="evName">Event name</label>
+    <input id="evName" type="text" placeholder="e.g. New Year Crossover Service" autocomplete="off">
+    <label for="evKind">Type</label>
+    <select id="evKind">
+      <option value="church">Church event (members)</option>
+      <option value="public">Public event (open to the public)</option>
+    </select>
+    <label for="evDate">Date</label>
+    <input id="evDate" type="date" min="${today}" value="${today}">
+    <p class="err" id="evMsg"></p>
+    <div class="row">
+      <button id="evCancel">Cancel</button>
+      <button class="primary" id="evSave">Create event</button>
+    </div>
+  </div></div>`);
+  $('evCancel').onclick = () => $('evOv').remove();
+  $('evSave').onclick = async () => {
+    const name = $('evName').value.trim();
+    const kind = $('evKind').value;
+    const date = $('evDate').value;
+    if (!name) { $('evMsg').textContent = 'Please type the event name.'; return; }
+    if (!date) { $('evMsg').textContent = 'Please choose a date.'; return; }
+    try {
+      await api('addEvent', { name, kind, date });
+      $('evOv').remove();
+      APP.sid = null;
+      await refresh();
+      const created = (APP.data.services || []).find(s => s.name === name && s.date === date);
+      if (created) { APP.sid = created.id; APP.wk = created.date; bar(); APP.render(); }
+    } catch (e) {
+      $('evMsg').textContent = e.message;
+    }
+  };
+  $('evName').focus();
+}

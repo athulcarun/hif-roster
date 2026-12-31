@@ -133,15 +133,36 @@ fetch('/api/data')
   })
   .catch(e => { $('out').innerHTML = `<div class="page"><p>Could not load the schedule. ${esc(e.message)}</p></div>`; });
 
-function init() {
-  const upcoming = DATA.weeks.find(w => w.status === 'future') || DATA.weeks[0];
-  $('svc').innerHTML = DATA.services.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
-  $('dates').innerHTML = DATA.weeks.map(w => {
-    const tag = w.status === 'future' ? 'upcoming' : w.status === 'current' ? 'this week' : 'past';
-    return `<label class="opt"><input type="checkbox" value="${w.weekStart}"${w.weekStart === upcoming.weekStart ? ' checked' : ''}> ${fmt(w.weekStart)} <span class="hint">· ${tag}</span></label>`;
-  }).join('');
+// Events show their type and date. A one-time event has just its own date.
+function svcLabel(s) {
+  if (s.kind === 'church') return s.name + ' · Church event · ' + fmt(s.date);
+  if (s.kind === 'public') return s.name + ' · Public event · ' + fmt(s.date);
+  return s.name;
+}
 
-  $('svc').onchange = () => { renderTasks(); build(); };
+function renderDates() {
+  const s = DATA.services.find(x => x.id === $('svc').value) || {};
+  const event = s.kind === 'church' || s.kind === 'public';
+  let list;
+  if (event) {
+    const st = s.date > DATA.today ? 'future' : s.date === DATA.today ? 'current' : 'past';
+    list = [{ weekStart: s.date, status: st }];
+  } else {
+    list = DATA.weeks;
+  }
+  const upcoming = DATA.weeks.find(w => w.status === 'future') || DATA.weeks[0];
+  $('dates').innerHTML = list.map(w => {
+    const tag = w.status === 'future' ? 'upcoming' : w.status === 'current' ? 'this week' : 'past';
+    const checked = event ? ' checked' : (w.weekStart === upcoming.weekStart ? ' checked' : '');
+    return `<label class="opt"><input type="checkbox" value="${w.weekStart}"${checked}> ${fmt(w.weekStart)} <span class="hint">· ${tag}</span></label>`;
+  }).join('');
+}
+
+function init() {
+  $('svc').innerHTML = DATA.services.map(s => `<option value="${esc(s.id)}">${esc(svcLabel(s))}</option>`).join('');
+  renderDates();
+
+  $('svc').onchange = () => { renderDates(); renderTasks(); build(); };
   $('dates').onchange = build;
   $('tasks').onchange = build;
   $('short').onchange = build;

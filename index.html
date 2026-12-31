@@ -67,6 +67,7 @@
   .qchip{display:inline-flex;align-items:center;gap:6px;background:#dcfce7;color:#166534;border-radius:999px;padding:4px 10px;font-size:.88rem}
   .qchip.nc{background:#fef3c7;color:#92400e}
   .qchip button{background:transparent;border:0;color:inherit;font-size:1rem;cursor:pointer;padding:0 2px}
+  .pubtip{font-size:.9rem;color:#334155;background:#eef2ff;border-radius:12px;padding:10px 12px}
   .att-bar{display:flex;align-items:center;gap:10px;padding:10px 12px;background:#fff;border-top:1px solid #e2e8f0;box-shadow:0 -2px 8px rgba(0,0,0,.06)}
   .att-bar .count{flex:1;font-size:.9rem;color:#334155}
   .submit{background:#4f46e5;color:#fff;border:0;border-radius:12px;padding:14px 18px;font:inherit;font-weight:700;font-size:1rem;white-space:nowrap;cursor:pointer}
@@ -98,8 +99,8 @@
   <!-- Welcome screen -->
   <section id="home">
     <h2 class="hello">What would you like to do?</h2>
-    <button class="big" onclick="show('roster')">View roster<small>See who is serving in each service</small></button>
-    <button class="big primary" onclick="show('attend')">Mark attendance<small>Tell us you are here for a service</small></button>
+    <button class="big" onclick="show('roster')">View roster<small>See who is serving in each service or event</small></button>
+    <button class="big primary" onclick="show('attend')">Mark attendance<small>Tell us you are here for a service or event</small></button>
   </section>
 
   <!-- Roster -->
@@ -153,17 +154,52 @@ function show(which) {
   window.scrollTo(0, 0);
 }
 
+/* ---------- Services, events, and dates ---------- */
+
+const isEv = s => !!s && (s.kind === 'church' || s.kind === 'public');
+const isPubEv = s => !!s && s.kind === 'public';
+const svcOf = id => DATA.services.find(s => s.id === id);
+
+function svcLabel(s) {
+  if (s.kind === 'church') return `${s.name} · Church event · ${fmt(s.date)}`;
+  if (s.kind === 'public') return `${s.name} · Public event · ${fmt(s.date)}`;
+  return s.name;
+}
+
+// Dates for a service. Roster shows all eight weeks for weekly services.
+// Attendance shows only dates that are still open. A one-time event has just its own date.
+function datesFor(sid, mode) {
+  const s = svcOf(sid);
+  if (isEv(s)) {
+    const st = s.date > DATA.today ? 'future' : s.date === DATA.today ? 'current' : 'past';
+    if (mode === 'attend' && st === 'past') return [];
+    return [{ weekStart: s.date, status: st }];
+  }
+  return mode === 'attend' ? DATA.weeks.filter(w => w.status !== 'past') : DATA.weeks;
+}
+
+function dateLabel(w) {
+  return fmt(w.weekStart) + (w.status === 'future' ? ' · upcoming' : w.status === 'current' ? ' · this week' : '');
+}
+
 /* ---------- Roster ---------- */
 
 function initRoster() {
-  const upcoming = DATA.weeks.find(w => w.status === 'future') || DATA.weeks[0];
-  $('svc').innerHTML = DATA.services.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
-  $('wk').innerHTML = '<option value="all">All 8 weeks</option>' + DATA.weeks.map(w =>
-    `<option value="${w.weekStart}">${fmt(w.weekStart)}${w.status === 'future' ? ' · upcoming' : w.status === 'current' ? ' · this week' : ''}</option>`).join('');
-  $('wk').value = upcoming.weekStart;
-  $('svc').onchange = renderRoster;
+  $('svc').innerHTML = DATA.services.map(s => `<option value="${esc(s.id)}">${esc(svcLabel(s))}</option>`).join('');
+  $('svc').onchange = () => { fillRosterDates(); renderRoster(); };
   $('wk').onchange = renderRoster;
+  fillRosterDates();
   renderRoster();
+}
+
+function fillRosterDates() {
+  const sid = $('svc').value;
+  const dates = datesFor(sid, 'roster');
+  const weekly = !isEv(svcOf(sid));
+  const upcoming = DATA.weeks.find(w => w.status === 'future') || DATA.weeks[0];
+  $('wk').innerHTML = (weekly ? '<option value="all">All 8 weeks</option>' : '') +
+    dates.map(w => `<option value="${w.weekStart}">${dateLabel(w)}</option>`).join('');
+  $('wk').value = weekly ? upcoming.weekStart : (dates[0] ? dates[0].weekStart : '');
 }
 
 function setView(v) {
@@ -180,13 +216,13 @@ function renderRoster() {
   const names = Object.fromEntries(DATA.people.map(p => [p.id, p.name]));
   const tasks = DATA.tasks.filter(t => t.serviceId === sid);
   if (!tasks.length) {
-    $('list').innerHTML = '<div class="msg">No tasks in this service yet.</div>';
+    $('list').innerHTML = '<div class="msg">No tasks in this service or event yet.</div>';
     return;
   }
   $('list').innerHTML = weeks.map(ws => {
     const filled = DATA.schedule.filter(r => r.serviceId === sid && r.weekStart === ws);
     const body = VIEW === 'task' ? taskView(tasks, filled, names) : personView(tasks, filled, names);
-    return `<h2 class="week-h">Week of ${fmt(ws)}</h2>${body}`;
+    return `<h2 class="week-h">${isEv(svcOf(sid)) ? 'Date' : 'Week of'} ${fmt(ws)}</h2>${body}`;
   }).join('');
 }
 
@@ -219,7 +255,7 @@ function personView(tasks, filled, names) {
     (map[r.personId] = map[r.personId] || []).push(byId[r.taskId]);
   });
   const ids = Object.keys(map).sort((a, b) => (names[a] || '').localeCompare(names[b] || ''));
-  if (!ids.length) return '<div class="msg">No one is assigned this week.</div>';
+  if (!ids.length) return '<div class="msg">No one is assigned this date.</div>';
   const rows = ids.map(pid => `<tr>
     <td><span class="name">${esc(names[pid] || '?')}</span></td>
     <td class="right">${map[pid].map(t => `<span class="task">${esc(t.name)}</span><span class="sub">${esc(t.group)}</span>`).join('<div class="gap"></div>')}</td>
@@ -229,16 +265,16 @@ function personView(tasks, filled, names) {
   </section>`;
 }
 
-/* ---------- Attendance ---------- */
+/* ---------- Attendance and registration ---------- */
 
-// Who is already marked for a service and week.
+// Who is already marked for a service and date.
 function presentSet(sid, wk) {
   return new Set((DATA.attendance || [])
     .filter(a => a.serviceId === sid && a.weekStart === wk)
     .map(a => a.personId));
 }
 
-// Who is already waiting for confirmation for a service and week.
+// Who is already waiting for confirmation for a service and date.
 function pendingInfo(sid, wk) {
   const ids = new Set(), guests = new Set();
   (DATA.pending || []).filter(p => p.serviceId === sid && p.weekStart === wk).forEach(p => {
@@ -248,16 +284,14 @@ function pendingInfo(sid, wk) {
   return { ids, guests };
 }
 
-function currentSvc() { return $('aSvc').value; }
-function currentWk() { return $('aWk').value; }
-
-function setMsg(text) { $('aMsg').textContent = text || ''; }
+const cur = () => ({ sid: $('aSvc').value, wk: $('aWk').value });
+const setMsg = text => { $('aMsg').textContent = text || ''; };
 
 function renderAttend() {
-  const open = DATA.weeks.filter(w => w.status !== 'past');
-  const upcoming = DATA.weeks.find(w => w.status === 'future');
+  const svcs = DATA.services;
   CHECKED = new Set();
   NEW = [];
+  const firstSvc = svcs[0] ? svcs[0].id : '';
   $('attend').innerHTML = `
     <div class="att-top">
       <button class="back" onclick="show('home')" aria-label="Back">←</button>
@@ -265,9 +299,10 @@ function renderAttend() {
     </div>
     <div class="att-body">
       <div class="row2">
-        <select id="aSvc">${DATA.services.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select>
-        <select id="aWk">${open.map(w => `<option value="${w.weekStart}"${upcoming && w.weekStart === upcoming.weekStart ? ' selected' : ''}>${fmt(w.weekStart)}${w.status === 'current' ? ' · this week' : ' · upcoming'}</option>`).join('')}</select>
+        <select id="aSvc">${svcs.map(s => `<option value="${esc(s.id)}">${esc(svcLabel(s))}</option>`).join('')}</select>
+        <select id="aWk"></select>
       </div>
+      <div id="aTip"></div>
       <input id="aSearch" type="text" placeholder="Search your name…" autocomplete="off">
       <div class="msgline" id="aMsg"></div>
       <div id="aNF"></div>
@@ -277,10 +312,12 @@ function renderAttend() {
     </div>
     <div class="att-bar" id="aBar">
       <div class="count" id="aCount"></div>
-      <button class="submit" id="aSubmit">Submit attendance</button>
+      <button class="submit" id="aSubmit">Submit</button>
     </div>`;
 
-  $('aSvc').onchange = () => { revalidate(); drawPeople(); };
+  $('aSvc').value = firstSvc;
+  fillAttendDates();
+  $('aSvc').onchange = () => { fillAttendDates(); revalidate(); drawPeople(); };
   $('aWk').onchange = () => { revalidate(); drawPeople(); };
   $('aSearch').oninput = () => { setMsg(''); drawPeople(); };
   $('aGuests').oninput = () => { checkGuests(); updateCount(); };
@@ -290,10 +327,26 @@ function renderAttend() {
   updateCount();
 }
 
+function fillAttendDates() {
+  const sid = $('aSvc').value;
+  const dates = datesFor(sid, 'attend');
+  const upcoming = DATA.weeks.find(w => w.status === 'future');
+  $('aWk').innerHTML = dates.length
+    ? dates.map(w => `<option value="${w.weekStart}"${upcoming && w.weekStart === upcoming.weekStart ? ' selected' : ''}>${dateLabel(w)}</option>`).join('')
+    : '<option value="">This event has passed</option>';
+  const s = svcOf(sid);
+  $('aSubmit').disabled = !dates.length;
+  $('aTip').innerHTML = isPubEv(s)
+    ? '<div class="pubtip">Type your name and press Add. Your name is registered for this event.</div>'
+    : '';
+  $('aSearch').placeholder = isPubEv(s) ? 'Type your name…' : 'Search your name…';
+}
+
 // Remove any ticked name that is already marked or waiting, and say so.
 function revalidate() {
-  const pres = presentSet(currentSvc(), currentWk());
-  const pend = pendingInfo(currentSvc(), currentWk());
+  const c = cur();
+  const pres = presentSet(c.sid, c.wk);
+  const pend = pendingInfo(c.sid, c.wk);
   let msg = '';
   [...CHECKED].forEach(id => {
     if (pres.has(id)) { CHECKED.delete(id); msg = 'Already marked.'; }
@@ -303,9 +356,22 @@ function revalidate() {
 }
 
 function drawPeople() {
+  const c = cur();
+  const s = svcOf(c.sid);
   const raw = $('aSearch').value.trim();
   const q = raw.toLowerCase();
-  const pres = presentSet(currentSvc(), currentWk());
+
+  // Public events do not show a list. People type their name.
+  if (isPubEv(s)) {
+    $('aPeople').innerHTML = '<div class="msg" style="padding:14px">Type your name above and press Add.</div>';
+    $('aNF').innerHTML = raw
+      ? `<div class="notfound"><div class="nf-row"><button class="nfbtn" id="aAddNew">Add ${esc(raw)}</button></div></div>`
+      : '';
+    if ($('aAddNew')) $('aAddNew').onclick = addNewName;
+    return;
+  }
+
+  const pres = presentSet(c.sid, c.wk);
   const list = DATA.people
     .filter(p => !q || p.name.toLowerCase().includes(q))
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -316,11 +382,12 @@ function drawPeople() {
 
   $('aPeople').querySelectorAll('input[type=checkbox]').forEach(cb => {
     cb.onchange = () => {
+      const pend = pendingInfo(c.sid, c.wk);
       if (cb.checked && pres.has(cb.value)) {
         cb.checked = false;
         CHECKED.delete(cb.value);
         setMsg('Already marked.');
-      } else if (cb.checked && pendingInfo(currentSvc(), currentWk()).ids.has(cb.value)) {
+      } else if (cb.checked && pend.ids.has(cb.value)) {
         cb.checked = false;
         CHECKED.delete(cb.value);
         setMsg('Already submitted, waiting for confirmation.');
@@ -348,16 +415,21 @@ function drawPeople() {
 }
 
 function addNewName() {
+  const c = cur();
+  const s = svcOf(c.sid);
   const name = $('aSearch').value.trim();
   if (!name) return;
   const low = name.toLowerCase();
-  const pend = pendingInfo(currentSvc(), currentWk());
-  if (DATA.people.some(p => p.name.toLowerCase() === low)) {
+  const pend = pendingInfo(c.sid, c.wk);
+  if (!isPubEv(s) && DATA.people.some(p => p.name.toLowerCase() === low)) {
     setMsg('This name is already on the list. Tick it instead.');
     return;
   }
   if (NEW.some(n => n.name.toLowerCase() === low)) { setMsg('Already added.'); return; }
-  if (pend.guests.has(low)) { setMsg('Already submitted, waiting for confirmation.'); return; }
+  if (pend.guests.has(low)) {
+    setMsg(isPubEv(s) ? 'Already registered.' : 'Already submitted, waiting for confirmation.');
+    return;
+  }
   NEW.push({ name, newcomer: !!($('aNC') && $('aNC').checked) });
   $('aSearch').value = '';
   setMsg('');
@@ -385,9 +457,15 @@ function guestLines() {
 
 // Warn straight away when a typed guest is already marked or waiting.
 function checkGuests() {
-  const pres = presentSet(currentSvc(), currentWk());
-  const pend = pendingInfo(currentSvc(), currentWk());
-  const lines = guestLines().map(s => s.toLowerCase());
+  const c = cur();
+  const s = svcOf(c.sid);
+  const pend = pendingInfo(c.sid, c.wk);
+  const lines = guestLines().map(l => l.toLowerCase());
+  if (isPubEv(s)) {
+    if (lines.some(l => pend.guests.has(l))) setMsg('Already registered.');
+    return;
+  }
+  const pres = presentSet(c.sid, c.wk);
   const byName = new Map(DATA.people.map(p => [p.name.toLowerCase(), p.id]));
   const hit = lines.some(l => (byName.has(l) && pres.has(byName.get(l))) || pend.guests.has(l));
   if (hit) setMsg('Already marked.');
@@ -395,14 +473,20 @@ function checkGuests() {
 
 function updateCount() {
   const total = CHECKED.size + guestLines().length + NEW.length;
-  $('aCount').textContent = total ? `Marking ${total} ${total === 1 ? 'person' : 'people'}` : 'Tick your name to begin';
+  $('aCount').textContent = total ? `${total} ${total === 1 ? 'person' : 'people'} selected` : 'Tick your name to begin';
 }
 
 async function submitAttend() {
+  const c = cur();
+  const s = svcOf(c.sid);
   const guests = guestLines().concat(NEW.map(n => n.name));
-  const newcomers = NEW.filter(n => n.newcomer).map(n => n.name);
-  if (!CHECKED.size && !guests.length) {
+  const newcomers = isPubEv(s) ? [] : NEW.filter(n => n.newcomer).map(n => n.name);
+  if (!isPubEv(s) && !CHECKED.size && !guests.length) {
     setMsg('Please tick your name, or add a guest.');
+    return;
+  }
+  if (isPubEv(s) && !guests.length) {
+    setMsg('Please type your name and press Add.');
     return;
   }
   const btn = $('aSubmit');
@@ -413,9 +497,9 @@ async function submitAttend() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        serviceId: currentSvc(),
-        weekStart: currentWk(),
-        personIds: [...CHECKED],
+        serviceId: c.sid,
+        weekStart: c.wk,
+        personIds: isPubEv(s) ? [] : [...CHECKED],
         guests,
         newcomers
       })
@@ -425,13 +509,13 @@ async function submitAttend() {
     $('attend').querySelector('.att-body').innerHTML = `
       <div class="thanks">
         <h2>Thank you!</h2>
-        <p>Your attendance has been received. The team will confirm it shortly.</p>
+        <p>${isPubEv(s) ? 'Your registration has been received.' : 'Your attendance has been received.'} The team will confirm it shortly.</p>
         <button class="submit" onclick="renderAttend()">Mark another</button>
       </div>`;
     $('aBar').style.display = 'none';
   } catch (e) {
     btn.disabled = false;
-    btn.textContent = 'Submit attendance';
+    btn.textContent = 'Submit';
     setMsg(e.message);
   }
 }

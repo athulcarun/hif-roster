@@ -16,23 +16,30 @@
 <script>
 function render() {
   const d = APP.data;
-  if (!APP.sid) {
-    $('main').innerHTML = '<p class="note">Add a service first on the Tasks & services page.</p>';
+  const s = svcById(APP.sid);
+  const isPub = s && s.kind === 'public';
+
+  if (isPub) {
+    renderPublic();
     return;
   }
-  const sname = (d.services.find(s => s.id === APP.sid) || {}).name || '';
+  if (!APP.sid) {
+    $('main').innerHTML = '<p class="note">Add a service or event first.</p>';
+    return;
+  }
+  const sname = (s || {}).name || '';
   const onSet = new Set(d.team.filter(t => t.serviceId === APP.sid && t.on).map(t => t.personId));
   const shown = d.people.filter(p => !p.hidden).sort((a, b) => a.name.localeCompare(b.name));
   const hidden = d.people.filter(p => p.hidden).sort((a, b) => a.name.localeCompare(b.name));
 
   $('main').innerHTML = `
     <h3>Available in ${esc(sname)}</h3>
-    <p class="sub">Tick the people who attend this service. Only ticked people can be assigned.</p>
+    <p class="sub">Tick the people who attend this service or event. Only ticked people can be assigned.</p>
     <div class="actions"><button class="danger" id="offAll">Turn off all people in this service</button></div>
     <div class="panel">${shown.map(p => `<label class="chkrow">
       <input type="checkbox" data-team="${p.id}"${onSet.has(p.id) ? ' checked' : ''}> ${esc(p.name)}</label>`).join('')}</div>
 
-    <h3>All people (every service)</h3>
+    <h3>All church people (every service)</h3>
     <div class="actions"><button class="primary" id="addP">+ Add person</button></div>
     ${shown.map(p => `<div class="line">
       <span class="n">${esc(p.name)}</span>
@@ -40,7 +47,7 @@ function render() {
       <button class="danger" data-hide="${p.id}">Hide</button>
     </div>`).join('') || '<p class="sub">No people yet.</p>'}
 
-    <h3>Hidden people</h3>
+    <h3>Hidden church people</h3>
     <p class="sub">Hidden people are not shown or assigned anywhere. Their past attendance and history are kept.</p>
     ${hidden.map(p => `<div class="line">
       <span class="n">${esc(p.name)} <span class="sub">(hidden)</span></span>
@@ -48,7 +55,7 @@ function render() {
     </div>`).join('') || '<p class="sub">No hidden people.</p>'}`;
 
   $('offAll').onclick = () => {
-    if (confirm('Turn OFF every person in this service? Their names in upcoming weeks will be removed.')) {
+    if (confirm('Turn OFF every person in this service? Their names in upcoming dates will be removed.')) {
       act('turnOffAll', { serviceId: APP.sid });
     }
   };
@@ -78,6 +85,53 @@ function render() {
     b.onclick = () => act('restorePerson', { id: b.dataset.restore });
   });
 }
+
+// The public list is separate from the church list. It is used for public events.
+function renderPublic() {
+  const d = APP.data;
+  const list = (d.publicPeople || []).slice().sort((a, b) => a.name.localeCompare(b.name));
+  const shown = list.filter(p => !p.hidden);
+  const hidden = list.filter(p => p.hidden);
+  $('main').innerHTML = `
+    <h3>Public list (not church members)</h3>
+    <p class="sub">People from the public who come to public events. This list is separate from the church list.</p>
+    <div class="actions"><button class="primary" id="addPub">+ Add to public list</button></div>
+    ${shown.map(p => `<div class="line">
+      <span class="n">${esc(p.name)}</span>
+      <button data-pren="${p.id}">Rename</button>
+      <button class="danger" data-phide="${p.id}">Hide</button>
+    </div>`).join('') || '<p class="sub">The public list is empty. Names are added as people register or check in, or you can add them here.</p>'}
+
+    <h3>Hidden from public list</h3>
+    ${hidden.map(p => `<div class="line">
+      <span class="n">${esc(p.name)} <span class="sub">(hidden)</span></span>
+      <button data-prestore="${p.id}">Restore</button>
+    </div>`).join('') || '<p class="sub">No hidden names.</p>'}`;
+
+  $('addPub').onclick = () => {
+    const n = prompt('Name');
+    if (n) act('addPublicPerson', { name: n });
+  };
+  document.querySelectorAll('[data-pren]').forEach(b => {
+    b.onclick = () => {
+      const p = list.find(x => x.id === b.dataset.pren);
+      const n = prompt('New name', p.name);
+      if (n) act('renamePublicPerson', { id: p.id, name: n });
+    };
+  });
+  document.querySelectorAll('[data-phide]').forEach(b => {
+    b.onclick = () => {
+      const p = list.find(x => x.id === b.dataset.phide);
+      if (confirm('Hide ' + p.name + ' from the public list? Their past registrations are kept.')) {
+        act('hidePublicPerson', { id: p.id });
+      }
+    };
+  });
+  document.querySelectorAll('[data-prestore]').forEach(b => {
+    b.onclick = () => act('restorePublicPerson', { id: b.dataset.prestore });
+  });
+}
+
 boot('admin-people.html', render);
 </script>
 </body>
