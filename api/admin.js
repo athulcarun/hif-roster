@@ -52,9 +52,8 @@ async function run(b, d, info) {
     weeks: info.weeks,
     attWeeks: W.attendanceWeeks(info)
   });
-  const needOpen = ws => {
-    if (!W.isOpen(ws, info)) throw httpError(400, 'This date is closed. Only the current and upcoming dates can be changed.');
-  };
+  // Editing is always allowed. Nothing is closed by date.
+  const needOpen = () => {};
   const svcOf = sid => d.Services.find(s => s.id === sid);
   const addNewPerson = name => {
     const p = { id: db.newId('p'), name, hidden: false };
@@ -550,7 +549,6 @@ module.exports = async (req, res) => {
     const info = W.windowInfo();
     const d = await db.readAll(TABS);
     await migrateTasks(d);
-    await prune(d, info);
     const result = await run(body, d, info);
     res.setHeader('Cache-Control', 'no-store');
     res.status(200).json(result || { ok: true });
