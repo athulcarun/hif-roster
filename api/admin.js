@@ -2,7 +2,7 @@ const db = require('../lib/sheets');
 const W = require('../lib/weeks');
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
-const TABS = ['People', 'Services', 'Team', 'Tasks', 'Schedule', 'Attendance', 'Submissions', 'Newcomers'];
+const TABS = ['People', 'PublicPeople', 'Services', 'Team', 'Tasks', 'Schedule', 'Attendance', 'Submissions', 'Newcomers'];
 const attempts = new Map();
 
 function httpError(status, message) {
@@ -25,6 +25,9 @@ function guard(req, pw) {
 
 const clean = s => String(s == null ? '' : s).trim();
 const parts = s => String(s || '').split('|').filter(Boolean);
+const isEvent = s => !!s && (s.kind === 'church' || s.kind === 'public');
+const isPublicEvent = s => !!s && s.kind === 'public';
+const validDate = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
 
 function shuffle(arr) {
   for (let i = arr.length - 1; i > 0; i--) {
@@ -36,7 +39,9 @@ function shuffle(arr) {
 
 async function run(b, d, info) {
   const out = () => ({
+    today: info.today,
     people: d.People,
+    publicPeople: d.PublicPeople,
     services: d.Services,
     team: d.Team,
     tasks: d.Tasks,
@@ -47,32 +52,44 @@ async function run(b, d, info) {
     weeks: info.weeks,
     attWeeks: W.attendanceWeeks(info)
   });
-  // Schedules and attendance: current and upcoming weeks only.
   const needOpen = ws => {
-    if (!W.isOpen(ws, info)) throw httpError(400, 'This week is closed. Only the current and upcoming weeks can be changed.');
+    if (!W.isOpen(ws, info)) throw httpError(400, 'This date is closed. Only the current and upcoming dates can be changed.');
   };
+  const svcOf = sid => d.Services.find(s => s.id === sid);
   const addNewPerson = name => {
-    const p = { id: db.newId('p'), name };
+    const p = { id: db.newId('p'), name, hidden: false };
     d.People.push(p);
-    d.Services.forEach(s => d.Team.push({ serviceId: s.id, personId: p.id, on: true }));
+    d.Services.filter(s => !isPublicEvent(s)).forEach(s => d.Team.push({ serviceId: s.id, personId: p.id, on: true }));
+    return p;
+  };
+  const addNewPublic = name => {
+    const p = { id: db.newId('q'), name, hidden: false };
+    d.PublicPeople.push(p);
     return p;
   };
   // Finding a hidden person brings them back, so a name typed again is not lost.
-  const findByName = name => {
+  const findChurch = name => {
     const p = d.People.find(x => x.name.toLowerCase() === name.toLowerCase());
     if (p && p.hidden) {
       p.hidden = false;
-      d.Services.forEach(s => {
+      d.Services.filter(s => !isPublicEvent(s)).forEach(s => {
         const t = d.Team.find(x => x.serviceId === s.id && x.personId === p.id);
         if (t) t.on = true; else d.Team.push({ serviceId: s.id, personId: p.id, on: true });
       });
     }
     return p;
   };
-  const hasAtt = (sid, wk, pid) =>
-    d.Attendance.some(a => a.serviceId === sid && a.weekStart === wk && a.personId === pid);
-  const addAtt = (sid, wk, pid, source) => {
-    if (!hasAtt(sid, wk, pid)) d.Attendance.push({ serviceId: sid, weekStart: wk, personId: pid, source });
+  const findPublic = name => {
+    const p = d.PublicPeople.find(x => x.name.toLowerCase() === name.toLowerCase());
+    if (p && p.hidden) p.hidden = false;
+    return p;
+  };
+  const rowFor = (sid, wk, pid) =>
+    d.Attendance.find(a => a.serviceId === sid && a.weekStart === wk && a.personId === pid);
+  const setAtt = (sid, wk, pid, source, present) => {
+    const r = rowFor(sid, wk, pid);
+    if (r) { if (present !== undefined) r.present = present; return; }
+    d.Attendance.push({ serviceId: sid, weekStart: wk, personId: pid, source, present: present !== false });
   };
   const ensureNewcomer = (pid, sid, wk) => {
     if (d.Newcomers.some(n => n.personId === pid)) return;
@@ -91,6 +108,60 @@ async function run(b, d, info) {
   switch (b.action) {
     case 'getAdmin':
       return out();
+
+    // ---------- Services and events ----------
+
+    case 'addEvent': {
+      const name = clean(b.name);
+      if (!name) throw httpError(400, 'Event name is required.');
+      if (!['church', 'public'].includes(b.kind)) throw httpError(400, 'Choose Church event or Public event.');
+      if (!validDate(b.date)) throw httpError(400, 'Choose a date.');
+      if (b.date < info.today) throw httpError(400, 'The date has already passed. Choose today or a later date.');
+      const s = { id: db.newId('s'), name, kind: b.kind, date: b.date };
+      d.Services.push(s);
+      if (b.kind === 'church') {
+        d.People.forEach(p => d.Team.push({ serviceId: s.id, personId: p.id, on: !p.hidden }));
+        await db.write('Team', d.Team);
+      }
+      await db.write('Services', d.Services);
+      return { ok: true };
+    }
+
+    case 'addService': {
+      const name = clean(b.name);
+      if (!name) throw httpError(400, 'Name is required.');
+      const s = { id: db.newId('s'), name, kind: 'service', date: '' };
+      d.Services.push(s);
+      d.People.forEach(p => d.Team.push({ serviceId: s.id, personId: p.id, on: !p.hidden }));
+      await db.write('Services', d.Services);
+      await db.write('Team', d.Team);
+      return { ok: true };
+    }
+
+    case 'renameService': {
+      const s = d.Services.find(x => x.id === b.id);
+      if (!s) throw httpError(404, 'Service not found.');
+      s.name = clean(b.name) || s.name;
+      await db.write('Services', d.Services);
+      return { ok: true };
+    }
+
+    case 'deleteService': {
+      d.Services = d.Services.filter(s => s.id !== b.id);
+      d.Team = d.Team.filter(t => t.serviceId !== b.id);
+      d.Tasks = d.Tasks.filter(t => t.serviceId !== b.id);
+      d.Schedule = d.Schedule.filter(r => r.serviceId !== b.id);
+      // Attendance history is kept. Only pending submissions for this service are removed.
+      d.Submissions = d.Submissions.filter(s => s.serviceId !== b.id);
+      await db.write('Services', d.Services);
+      await db.write('Team', d.Team);
+      await db.write('Tasks', d.Tasks);
+      await db.write('Schedule', d.Schedule);
+      await db.write('Submissions', d.Submissions);
+      return { ok: true };
+    }
+
+    // ---------- Church people ----------
 
     case 'addPerson': {
       const name = clean(b.name);
@@ -114,7 +185,6 @@ async function run(b, d, info) {
     }
 
     case 'hidePerson': {
-      // Hide the person from every list, but keep all their past attendance, newcomer and history records.
       const p = d.People.find(x => x.id === b.id);
       if (!p) throw httpError(404, 'Person not found.');
       p.hidden = true;
@@ -135,39 +205,6 @@ async function run(b, d, info) {
       if (!p) throw httpError(404, 'Person not found.');
       p.hidden = false;
       await db.write('People', d.People);
-      return { ok: true };
-    }
-
-    case 'addService': {
-      const name = clean(b.name);
-      if (!name) throw httpError(400, 'Name is required.');
-      const s = { id: db.newId('s'), name };
-      d.Services.push(s);
-      d.People.forEach(p => d.Team.push({ serviceId: s.id, personId: p.id, on: true }));
-      await db.write('Services', d.Services);
-      await db.write('Team', d.Team);
-      return { ok: true };
-    }
-
-    case 'renameService': {
-      const s = d.Services.find(x => x.id === b.id);
-      if (!s) throw httpError(404, 'Service not found.');
-      s.name = clean(b.name) || s.name;
-      await db.write('Services', d.Services);
-      return { ok: true };
-    }
-
-    case 'deleteService': {
-      d.Services = d.Services.filter(s => s.id !== b.id);
-      d.Team = d.Team.filter(t => t.serviceId !== b.id);
-      d.Tasks = d.Tasks.filter(t => t.serviceId !== b.id);
-      d.Schedule = d.Schedule.filter(r => r.serviceId !== b.id);
-      d.Submissions = d.Submissions.filter(s => s.serviceId !== b.id);
-      await db.write('Services', d.Services);
-      await db.write('Team', d.Team);
-      await db.write('Tasks', d.Tasks);
-      await db.write('Schedule', d.Schedule);
-      await db.write('Submissions', d.Submissions);
       return { ok: true };
     }
 
@@ -194,6 +231,45 @@ async function run(b, d, info) {
       return { ok: true };
     }
 
+    // ---------- Public list (for public events) ----------
+
+    case 'addPublicPerson': {
+      const name = clean(b.name);
+      if (!name) throw httpError(400, 'Name is required.');
+      const existing = findPublic(name);
+      if (!existing) addNewPublic(name);
+      await db.write('PublicPeople', d.PublicPeople);
+      return { ok: true };
+    }
+
+    case 'renamePublicPerson': {
+      const p = d.PublicPeople.find(x => x.id === b.id);
+      if (!p) throw httpError(404, 'Person not found.');
+      const name = clean(b.name);
+      if (!name) throw httpError(400, 'Name is required.');
+      p.name = name;
+      await db.write('PublicPeople', d.PublicPeople);
+      return { ok: true };
+    }
+
+    case 'hidePublicPerson': {
+      const p = d.PublicPeople.find(x => x.id === b.id);
+      if (!p) throw httpError(404, 'Person not found.');
+      p.hidden = true;
+      await db.write('PublicPeople', d.PublicPeople);
+      return { ok: true };
+    }
+
+    case 'restorePublicPerson': {
+      const p = d.PublicPeople.find(x => x.id === b.id);
+      if (!p) throw httpError(404, 'Person not found.');
+      p.hidden = false;
+      await db.write('PublicPeople', d.PublicPeople);
+      return { ok: true };
+    }
+
+    // ---------- Tasks and schedule (weekly services and church events) ----------
+
     case 'saveTask': {
       const t0 = b.task || {};
       const name = clean(t0.name);
@@ -202,7 +278,7 @@ async function run(b, d, info) {
       let t = t0.id ? d.Tasks.find(x => x.id === t0.id) : null;
       if (t0.id && !t) throw httpError(404, 'Task not found.');
       if (!t) {
-        if (!d.Services.some(s => s.id === t0.serviceId)) throw httpError(400, 'Choose a service first.');
+        if (!svcOf(t0.serviceId)) throw httpError(400, 'Choose a service first.');
         t = { id: db.newId('t'), serviceId: t0.serviceId };
         d.Tasks.push(t);
       }
@@ -298,29 +374,47 @@ async function run(b, d, info) {
       return { ok: true };
     }
 
-    // ---------- Attendance ----------
+    // ---------- Attendance and registration ----------
 
-    case 'setPresent': {
+    // Check someone in. Works for church people and public list people.
+    case 'checkIn': {
       needOpen(b.weekStart);
-      if (!d.People.some(p => p.id === b.personId)) throw httpError(404, 'Person not found.');
-      if (b.present) {
-        addAtt(b.serviceId, b.weekStart, b.personId, 'admin');
-      } else {
-        d.Attendance = d.Attendance.filter(a => !(
-          a.serviceId === b.serviceId && a.weekStart === b.weekStart && a.personId === b.personId));
-      }
+      const s = svcOf(b.serviceId);
+      if (!s) throw httpError(404, 'Service not found.');
+      const pool = isPublicEvent(s) ? d.PublicPeople : d.People;
+      if (!pool.some(p => p.id === b.personId)) throw httpError(404, 'Person not found.');
+      setAtt(b.serviceId, b.weekStart, b.personId, 'admin', true);
       await db.write('Attendance', d.Attendance);
       return { ok: true };
     }
 
+    // Remove someone's attendance record for this date.
+    case 'setPresent': {
+      needOpen(b.weekStart);
+      d.Attendance = d.Attendance.filter(a => !(
+        a.serviceId === b.serviceId && a.weekStart === b.weekStart && a.personId === b.personId));
+      await db.write('Attendance', d.Attendance);
+      return { ok: true };
+    }
+
+    // Add a name that is not on the list. Church: goes to People. Public event: goes to the public list.
     case 'addNewcomer': {
       needOpen(b.weekStart);
       const name = clean(b.name);
       if (!name) throw httpError(400, 'Name is required.');
-      let p = findByName(name);
-      const created = !p;
+      const s = svcOf(b.serviceId);
+      if (!s) throw httpError(404, 'Service not found.');
+      if (isPublicEvent(s)) {
+        let p = findPublic(name);
+        if (!p) p = addNewPublic(name);
+        setAtt(b.serviceId, b.weekStart, p.id, 'admin', true);
+        await db.write('PublicPeople', d.PublicPeople);
+        await db.write('Attendance', d.Attendance);
+        return { ok: true };
+      }
+      let p = findChurch(name);
       if (!p) p = addNewPerson(name);
-      addAtt(b.serviceId, b.weekStart, p.id, 'admin');
+      setAtt(b.serviceId, b.weekStart, p.id, 'admin', true);
       if (b.newcomer) ensureNewcomer(p.id, b.serviceId, b.weekStart);
       await db.write('People', d.People);
       await db.write('Team', d.Team);
@@ -333,23 +427,39 @@ async function run(b, d, info) {
       const sub = d.Submissions.find(s => s.id === b.id);
       if (!sub) throw httpError(404, 'Submission not found.');
       needOpen(sub.weekStart);
-      const flagged = new Set(parts(sub.newcomers).map(n => n.toLowerCase()));
-      parts(sub.personIds).forEach(pid => {
-        if (d.People.some(p => p.id === pid && !p.hidden)) addAtt(sub.serviceId, sub.weekStart, pid, 'public');
-      });
-      parts(sub.guests).forEach(g => {
-        const name = clean(g);
-        if (!name) return;
-        let p = findByName(name);
-        if (!p) p = addNewPerson(name);
-        addAtt(sub.serviceId, sub.weekStart, p.id, 'public');
-        if (flagged.has(name.toLowerCase())) ensureNewcomer(p.id, sub.serviceId, sub.weekStart);
-      });
-      d.Submissions = d.Submissions.filter(s => s.id !== b.id);
-      await db.write('People', d.People);
-      await db.write('Team', d.Team);
+      const s = svcOf(sub.serviceId);
+      const publicEvent = isPublicEvent(s);
+      if (publicEvent) {
+        // Public registration: the names are registered, and checked in later on the day.
+        parts(sub.guests).forEach(g => {
+          const name = clean(g);
+          if (!name) return;
+          let p = findPublic(name);
+          if (!p) p = addNewPublic(name);
+          if (!rowFor(sub.serviceId, sub.weekStart, p.id)) {
+            d.Attendance.push({ serviceId: sub.serviceId, weekStart: sub.weekStart, personId: p.id, source: 'public', present: false });
+          }
+        });
+        await db.write('PublicPeople', d.PublicPeople);
+      } else {
+        const flagged = new Set(parts(sub.newcomers).map(n => n.toLowerCase()));
+        parts(sub.personIds).forEach(pid => {
+          if (d.People.some(p => p.id === pid && !p.hidden)) setAtt(sub.serviceId, sub.weekStart, pid, 'public', true);
+        });
+        parts(sub.guests).forEach(g => {
+          const name = clean(g);
+          if (!name) return;
+          let p = findChurch(name);
+          if (!p) p = addNewPerson(name);
+          setAtt(sub.serviceId, sub.weekStart, p.id, 'public', true);
+          if (flagged.has(name.toLowerCase())) ensureNewcomer(p.id, sub.serviceId, sub.weekStart);
+        });
+        await db.write('People', d.People);
+        await db.write('Team', d.Team);
+        await db.write('Newcomers', d.Newcomers);
+      }
+      d.Submissions = d.Submissions.filter(x => x.id !== b.id);
       await db.write('Attendance', d.Attendance);
-      await db.write('Newcomers', d.Newcomers);
       await db.write('Submissions', d.Submissions);
       return { ok: true };
     }
@@ -360,7 +470,7 @@ async function run(b, d, info) {
       return { ok: true };
     }
 
-    // ---------- Newcomers ----------
+    // ---------- Newcomers (church only) ----------
 
     case 'setFollowUp': {
       const n = d.Newcomers.find(x => x.personId === b.personId);
@@ -389,9 +499,10 @@ async function run(b, d, info) {
   }
 }
 
-// Keep the schedule to its eight-week window. Attendance and submissions are kept without a limit.
+// Keep the schedule to its eight-week window, but never remove event schedules.
 async function prune(d, info) {
-  const sched = d.Schedule.filter(r => W.isInWindow(r.weekStart, info));
+  const eventIds = new Set(d.Services.filter(isEvent).map(s => s.id));
+  const sched = d.Schedule.filter(r => W.isInWindow(r.weekStart, info) || eventIds.has(r.serviceId));
   if (sched.length !== d.Schedule.length) { d.Schedule = sched; await db.write('Schedule', sched); }
 }
 

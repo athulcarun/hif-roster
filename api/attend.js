@@ -7,6 +7,7 @@ const LIMIT = 10, WINDOW = 10 * 60000;
 
 const clean = s => String(s == null ? '' : s).replace(/[|\r\n]+/g, ' ').trim().slice(0, 80);
 const parts = s => String(s || '').split('|').filter(Boolean);
+const isPublicEvent = s => !!s && s.kind === 'public';
 
 function fail(status, message) {
   return Object.assign(new Error(message), { status });
@@ -25,11 +26,12 @@ module.exports = async (req, res) => {
     await db.ensureReady();
     const info = W.windowInfo();
     if (!W.isOpen(b.weekStart, info)) {
-      throw fail(400, 'Attendance can only be marked for the current and upcoming weeks.');
+      throw fail(400, 'This date is closed. Choose today or a later date.');
     }
 
-    const d = await db.readAll(['People', 'Services', 'Attendance', 'Submissions']);
-    if (!d.Services.some(s => s.id === b.serviceId)) throw fail(400, 'Please choose a valid service.');
+    const d = await db.readAll(['People', 'PublicPeople', 'Services', 'Attendance', 'Submissions']);
+    const svc = d.Services.find(s => s.id === b.serviceId);
+    if (!svc) throw fail(400, 'Please choose a valid service.');
 
     const present = new Set(d.Attendance
       .filter(a => a.serviceId === b.serviceId && a.weekStart === b.weekStart)
@@ -43,17 +45,44 @@ module.exports = async (req, res) => {
         parts(s.guests).forEach(g => pendingGuests.add(g.toLowerCase()));
       });
 
-    // Keep only real people, and drop anyone already marked or already waiting for confirmation.
+    const guests = (Array.isArray(b.guests) ? b.guests : [])
+      .map(clean).filter(Boolean).slice(0, 30);
+    const newcomers = (Array.isArray(b.newcomers) ? b.newcomers : [])
+      .map(clean).filter(Boolean).slice(0, 30);
+
+    if (isPublicEvent(svc)) {
+      // Public event: people register by typing their name. Duplicates are checked against the public list.
+      if (!guests.length) throw fail(400, 'Please type your name.');
+      const registered = new Set();
+      d.Attendance
+        .filter(a => a.serviceId === b.serviceId && a.weekStart === b.weekStart)
+        .forEach(a => {
+          const p = d.PublicPeople.find(x => x.id === a.personId);
+          if (p) registered.add(p.name.toLowerCase());
+        });
+      const fresh = guests.filter(g => {
+        const low = g.toLowerCase();
+        return !registered.has(low) && !pendingGuests.has(low);
+      });
+      if (!fresh.length) throw fail(409, 'Already registered.');
+      d.Submissions.push({
+        id: db.newId('x'),
+        serviceId: b.serviceId,
+        weekStart: b.weekStart,
+        personIds: '',
+        guests: fresh.join('|'),
+        submittedAt: new Date().toISOString(),
+        newcomers: ''
+      });
+      await db.write('Submissions', d.Submissions);
+      return res.status(200).json({ ok: true });
+    }
+
+    // Weekly service or church event: people are picked from the church list.
     const requested = [...new Set(Array.isArray(b.personIds) ? b.personIds : [])]
       .filter(id => d.People.some(p => p.id === id && !p.hidden));
     const fresh = requested.filter(id => !present.has(id) && !pendingIds.has(id));
-
-    const guests = (Array.isArray(b.guests) ? b.guests : [])
-      .map(clean).filter(Boolean).slice(0, 30);
     const freshGuests = guests.filter(g => !pendingGuests.has(g.toLowerCase()));
-
-    const newcomers = (Array.isArray(b.newcomers) ? b.newcomers : [])
-      .map(clean).filter(Boolean).slice(0, 30);
 
     if (!requested.length && !guests.length) {
       throw fail(400, 'Please choose at least one name.');
