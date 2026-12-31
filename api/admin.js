@@ -1,8 +1,8 @@
 const db = require('../lib/sheets');
 const W = require('../lib/weeks');
 
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '5050';
-const TABS = ['People', 'Services', 'Team', 'Tasks', 'Schedule', 'Attendance', 'Submissions'];
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
+const TABS = ['People', 'Services', 'Team', 'Tasks', 'Schedule', 'Attendance', 'Submissions', 'Newcomers'];
 const attempts = new Map();
 
 function httpError(status, message) {
@@ -12,6 +12,7 @@ function httpError(status, message) {
 }
 
 function guard(req, pw) {
+  if (!ADMIN_PASSWORD) throw httpError(500, 'The admin password is not set in Vercel yet.');
   const ip = String(req.headers['x-forwarded-for'] || 'unknown').split(',')[0].trim();
   const a = attempts.get(ip) || { n: 0, until: 0 };
   if (Date.now() < a.until) throw httpError(429, 'Too many wrong attempts. Try again in a few minutes.');
@@ -42,13 +43,13 @@ async function run(b, d, info) {
     schedule: d.Schedule,
     attendance: d.Attendance,
     submissions: d.Submissions,
-    weeks: info.weeks
+    newcomers: d.Newcomers,
+    weeks: info.weeks,
+    attWeeks: W.attendanceWeeks(info)
   });
-  const needFuture = ws => {
-    if (!W.isFuture(ws, info)) throw httpError(400, 'Only upcoming weeks can be changed.');
-  };
+  // Schedules and attendance: current and upcoming weeks only.
   const needOpen = ws => {
-    if (!W.isOpen(ws, info)) throw httpError(400, 'Attendance can only be changed for the current and upcoming weeks.');
+    if (!W.isOpen(ws, info)) throw httpError(400, 'This week is closed. Only the current and upcoming weeks can be changed.');
   };
   const addNewPerson = name => {
     const p = { id: db.newId('p'), name };
@@ -56,11 +57,35 @@ async function run(b, d, info) {
     d.Services.forEach(s => d.Team.push({ serviceId: s.id, personId: p.id, on: true }));
     return p;
   };
-  const findByName = name => d.People.find(p => p.name.toLowerCase() === name.toLowerCase());
+  // Finding a hidden person brings them back, so a name typed again is not lost.
+  const findByName = name => {
+    const p = d.People.find(x => x.name.toLowerCase() === name.toLowerCase());
+    if (p && p.hidden) {
+      p.hidden = false;
+      d.Services.forEach(s => {
+        const t = d.Team.find(x => x.serviceId === s.id && x.personId === p.id);
+        if (t) t.on = true; else d.Team.push({ serviceId: s.id, personId: p.id, on: true });
+      });
+    }
+    return p;
+  };
   const hasAtt = (sid, wk, pid) =>
     d.Attendance.some(a => a.serviceId === sid && a.weekStart === wk && a.personId === pid);
   const addAtt = (sid, wk, pid, source) => {
     if (!hasAtt(sid, wk, pid)) d.Attendance.push({ serviceId: sid, weekStart: wk, personId: pid, source });
+  };
+  const ensureNewcomer = (pid, sid, wk) => {
+    if (d.Newcomers.some(n => n.personId === pid)) return;
+    const p = d.People.find(x => x.id === pid);
+    d.Newcomers.push({
+      personId: pid,
+      name: p ? p.name : '',
+      firstWeek: wk,
+      firstService: sid,
+      followedUp: false,
+      notes: '',
+      addedAt: new Date().toISOString()
+    });
   };
 
   switch (b.action) {
@@ -82,23 +107,34 @@ async function run(b, d, info) {
       const name = clean(b.name);
       if (!name) throw httpError(400, 'Name is required.');
       p.name = name;
+      d.Newcomers.forEach(n => { if (n.personId === p.id) n.name = name; });
       await db.write('People', d.People);
+      await db.write('Newcomers', d.Newcomers);
       return { ok: true };
     }
 
-    case 'deletePerson': {
-      d.People = d.People.filter(p => p.id !== b.id);
-      d.Team = d.Team.filter(t => t.personId !== b.id);
-      d.Schedule = d.Schedule.filter(r => !(r.personId === b.id && W.isFuture(r.weekStart, info)));
-      d.Attendance = d.Attendance.filter(a => a.personId !== b.id);
+    case 'hidePerson': {
+      // Hide the person from every list, but keep all their past attendance, newcomer and history records.
+      const p = d.People.find(x => x.id === b.id);
+      if (!p) throw httpError(404, 'Person not found.');
+      p.hidden = true;
+      d.Team.forEach(t => { if (t.personId === b.id) t.on = false; });
+      d.Schedule = d.Schedule.filter(r => !(r.personId === b.id && W.isOpen(r.weekStart, info)));
       d.Submissions.forEach(s => {
         s.personIds = parts(s.personIds).filter(id => id !== b.id).join('|');
       });
       await db.write('People', d.People);
       await db.write('Team', d.Team);
       await db.write('Schedule', d.Schedule);
-      await db.write('Attendance', d.Attendance);
       await db.write('Submissions', d.Submissions);
+      return { ok: true };
+    }
+
+    case 'restorePerson': {
+      const p = d.People.find(x => x.id === b.id);
+      if (!p) throw httpError(404, 'Person not found.');
+      p.hidden = false;
+      await db.write('People', d.People);
       return { ok: true };
     }
 
@@ -126,13 +162,11 @@ async function run(b, d, info) {
       d.Team = d.Team.filter(t => t.serviceId !== b.id);
       d.Tasks = d.Tasks.filter(t => t.serviceId !== b.id);
       d.Schedule = d.Schedule.filter(r => r.serviceId !== b.id);
-      d.Attendance = d.Attendance.filter(a => a.serviceId !== b.id);
       d.Submissions = d.Submissions.filter(s => s.serviceId !== b.id);
       await db.write('Services', d.Services);
       await db.write('Team', d.Team);
       await db.write('Tasks', d.Tasks);
       await db.write('Schedule', d.Schedule);
-      await db.write('Attendance', d.Attendance);
       await db.write('Submissions', d.Submissions);
       return { ok: true };
     }
@@ -145,7 +179,7 @@ async function run(b, d, info) {
       }
       t.on = !!b.on;
       if (!t.on) {
-        d.Schedule = d.Schedule.filter(r => !(r.serviceId === b.serviceId && r.personId === b.personId && W.isFuture(r.weekStart, info)));
+        d.Schedule = d.Schedule.filter(r => !(r.serviceId === b.serviceId && r.personId === b.personId && W.isOpen(r.weekStart, info)));
       }
       await db.write('Team', d.Team);
       await db.write('Schedule', d.Schedule);
@@ -154,7 +188,7 @@ async function run(b, d, info) {
 
     case 'turnOffAll': {
       d.Team.forEach(t => { if (t.serviceId === b.serviceId) t.on = false; });
-      d.Schedule = d.Schedule.filter(r => !(r.serviceId === b.serviceId && W.isFuture(r.weekStart, info)));
+      d.Schedule = d.Schedule.filter(r => !(r.serviceId === b.serviceId && W.isOpen(r.weekStart, info)));
       await db.write('Team', d.Team);
       await db.write('Schedule', d.Schedule);
       return { ok: true };
@@ -186,7 +220,7 @@ async function run(b, d, info) {
     }
 
     case 'addToTask': {
-      needFuture(b.weekStart);
+      needOpen(b.weekStart);
       const task = d.Tasks.find(t => t.id === b.taskId && t.serviceId === b.serviceId);
       if (!task) throw httpError(404, 'Task not found in this service.');
       const onTeam = d.Team.some(t => t.serviceId === b.serviceId && t.personId === b.personId && t.on);
@@ -201,7 +235,7 @@ async function run(b, d, info) {
     }
 
     case 'removeFromTask': {
-      needFuture(b.weekStart);
+      needOpen(b.weekStart);
       d.Schedule = d.Schedule.filter(r => !(
         r.serviceId === b.serviceId && r.weekStart === b.weekStart &&
         r.taskId === b.taskId && r.personId === b.personId));
@@ -210,7 +244,7 @@ async function run(b, d, info) {
     }
 
     case 'setFixed': {
-      needFuture(b.weekStart);
+      needOpen(b.weekStart);
       const row = d.Schedule.find(r =>
         r.serviceId === b.serviceId && r.weekStart === b.weekStart &&
         r.taskId === b.taskId && r.personId === b.personId);
@@ -221,7 +255,7 @@ async function run(b, d, info) {
     }
 
     case 'randomAssign': {
-      needFuture(b.weekStart);
+      needOpen(b.weekStart);
       const sid = b.serviceId, wk = b.weekStart;
       const tasks = d.Tasks.filter(t => t.serviceId === sid);
       const onIds = d.Team.filter(t => t.serviceId === sid && t.on).map(t => t.personId);
@@ -249,7 +283,7 @@ async function run(b, d, info) {
     }
 
     case 'clearUnfixed': {
-      needFuture(b.weekStart);
+      needOpen(b.weekStart);
       d.Schedule = d.Schedule.filter(r => !(
         r.serviceId === b.serviceId && r.weekStart === b.weekStart && !r.fixed));
       await db.write('Schedule', d.Schedule);
@@ -257,7 +291,7 @@ async function run(b, d, info) {
     }
 
     case 'resetWeek': {
-      needFuture(b.weekStart);
+      needOpen(b.weekStart);
       d.Schedule = d.Schedule.filter(r => !(
         r.serviceId === b.serviceId && r.weekStart === b.weekStart));
       await db.write('Schedule', d.Schedule);
@@ -284,11 +318,14 @@ async function run(b, d, info) {
       const name = clean(b.name);
       if (!name) throw httpError(400, 'Name is required.');
       let p = findByName(name);
+      const created = !p;
       if (!p) p = addNewPerson(name);
       addAtt(b.serviceId, b.weekStart, p.id, 'admin');
+      if (b.newcomer) ensureNewcomer(p.id, b.serviceId, b.weekStart);
       await db.write('People', d.People);
       await db.write('Team', d.Team);
       await db.write('Attendance', d.Attendance);
+      await db.write('Newcomers', d.Newcomers);
       return { ok: true };
     }
 
@@ -296,8 +333,9 @@ async function run(b, d, info) {
       const sub = d.Submissions.find(s => s.id === b.id);
       if (!sub) throw httpError(404, 'Submission not found.');
       needOpen(sub.weekStart);
+      const flagged = new Set(parts(sub.newcomers).map(n => n.toLowerCase()));
       parts(sub.personIds).forEach(pid => {
-        if (d.People.some(p => p.id === pid)) addAtt(sub.serviceId, sub.weekStart, pid, 'public');
+        if (d.People.some(p => p.id === pid && !p.hidden)) addAtt(sub.serviceId, sub.weekStart, pid, 'public');
       });
       parts(sub.guests).forEach(g => {
         const name = clean(g);
@@ -305,11 +343,13 @@ async function run(b, d, info) {
         let p = findByName(name);
         if (!p) p = addNewPerson(name);
         addAtt(sub.serviceId, sub.weekStart, p.id, 'public');
+        if (flagged.has(name.toLowerCase())) ensureNewcomer(p.id, sub.serviceId, sub.weekStart);
       });
       d.Submissions = d.Submissions.filter(s => s.id !== b.id);
       await db.write('People', d.People);
       await db.write('Team', d.Team);
       await db.write('Attendance', d.Attendance);
+      await db.write('Newcomers', d.Newcomers);
       await db.write('Submissions', d.Submissions);
       return { ok: true };
     }
@@ -320,20 +360,39 @@ async function run(b, d, info) {
       return { ok: true };
     }
 
+    // ---------- Newcomers ----------
+
+    case 'setFollowUp': {
+      const n = d.Newcomers.find(x => x.personId === b.personId);
+      if (!n) throw httpError(404, 'Newcomer not found.');
+      n.followedUp = !!b.followedUp;
+      await db.write('Newcomers', d.Newcomers);
+      return { ok: true };
+    }
+
+    case 'setNewcomerNote': {
+      const n = d.Newcomers.find(x => x.personId === b.personId);
+      if (!n) throw httpError(404, 'Newcomer not found.');
+      n.notes = clean(b.notes).slice(0, 300);
+      await db.write('Newcomers', d.Newcomers);
+      return { ok: true };
+    }
+
+    case 'removeNewcomer': {
+      d.Newcomers = d.Newcomers.filter(n => n.personId !== b.personId);
+      await db.write('Newcomers', d.Newcomers);
+      return { ok: true };
+    }
+
     default:
       throw httpError(400, 'Unknown action.');
   }
 }
 
-// Keep only the weeks the app still uses: the eight-week window for schedules,
-// and the current and upcoming weeks for attendance and submissions.
+// Keep the schedule to its eight-week window. Attendance and submissions are kept without a limit.
 async function prune(d, info) {
   const sched = d.Schedule.filter(r => W.isInWindow(r.weekStart, info));
   if (sched.length !== d.Schedule.length) { d.Schedule = sched; await db.write('Schedule', sched); }
-  const att = d.Attendance.filter(a => W.isOpen(a.weekStart, info));
-  if (att.length !== d.Attendance.length) { d.Attendance = att; await db.write('Attendance', att); }
-  const subs = d.Submissions.filter(s => W.isOpen(s.weekStart, info));
-  if (subs.length !== d.Submissions.length) { d.Submissions = subs; await db.write('Submissions', subs); }
 }
 
 module.exports = async (req, res) => {
