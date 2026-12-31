@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HIF Roster · List</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<style>
+  .backlink{display:inline-block;color:#4f46e5;text-decoration:none;font-weight:600;margin:8px 0 4px}
+  .prow{background:#fff;border-radius:12px;padding:10px 12px;margin:6px 0;display:flex;align-items:center;gap:10px;flex-wrap:wrap;box-shadow:0 1px 2px rgba(15,23,42,.05)}
+  .prow .nm{flex:1;min-width:140px;font-weight:600}
+  .prow label{display:flex;align-items:center;gap:6px;font-size:.9rem;color:#334155}
+  .prow button{margin:0}
+  .hint{font-size:.85rem;color:#64748b;margin:6px 2px 10px}
+</style>
+</head>
+<body>
+<div id="hdr"></div>
+<div id="app" hidden>
+  <div id="bar" class="wrap" style="display:none"></div>
+  <main id="main" class="wrap"></main>
+</div>
+<script src="/shared.js"></script>
+<script>
+// The service or event to show comes from the link, e.g. admin-list.html?sid=s123
+const WANT_SID = new URLSearchParams(location.search).get('sid');
+APP.sid = WANT_SID;
+
+function render() {
+  const s = svcById(WANT_SID);
+  if (!s) {
+    $('main').innerHTML = `<a class="backlink" href="admin-people.html">← Back to People & team</a>
+      <p class="note">This list could not be found.</p>`;
+    return;
+  }
+  APP.sid = s.id;
+  if (s.kind === 'public') renderPublic(s);
+  else renderChurch(s);
+}
+
+// Church services and church events use the church list.
+function renderChurch(s) {
+  const d = APP.data;
+  const onSet = new Set(d.team.filter(t => t.serviceId === s.id && t.on).map(t => t.personId));
+  const shown = d.people.filter(p => !p.hidden).sort((a, b) => a.name.localeCompare(b.name));
+  const hidden = d.people.filter(p => p.hidden).sort((a, b) => a.name.localeCompare(b.name));
+  const kind = s.kind === 'church' ? 'Church event · ' + fmt(s.date) : 'Weekly service';
+
+  $('main').innerHTML = `
+    <a class="backlink" href="admin-people.html">← Back to People & team</a>
+    <div class="card">
+      <div class="tname">${esc(s.name)}</div>
+      <div class="sub">${esc(kind)} · uses the church list</div>
+    </div>
+    <p class="hint">Tick the people who are available for this ${s.kind === 'church' ? 'event' : 'service'}. Only ticked people can be assigned here.</p>
+    <div class="actions"><button class="danger" id="offAll">Turn off all people here</button></div>
+    ${shown.map(p => `<div class="prow">
+      <label><input type="checkbox" data-team="${p.id}"${onSet.has(p.id) ? ' checked' : ''}> Available</label>
+      <span class="nm">${esc(p.name)}</span>
+      <button data-ren="${p.id}">Rename</button>
+      <button class="danger" data-hide="${p.id}">Hide</button>
+    </div>`).join('') || '<p class="note">No church people yet. Add them from People & team.</p>'}
+
+    <h3>Hidden church people</h3>
+    ${hidden.map(p => `<div class="prow">
+      <span class="nm">${esc(p.name)} <span class="sub">(hidden)</span></span>
+      <button data-restore="${p.id}">Restore</button>
+    </div>`).join('') || '<p class="sub">No hidden people.</p>'}`;
+
+  $('offAll').onclick = () => {
+    if (confirm('Turn OFF every person here? Their names in upcoming dates will be removed.')) {
+      act('turnOffAll', { serviceId: s.id });
+    }
+  };
+  document.querySelectorAll('[data-team]').forEach(cb => {
+    cb.onchange = () => act('setTeam', { serviceId: s.id, personId: cb.dataset.team, on: cb.checked });
+  });
+  document.querySelectorAll('[data-ren]').forEach(b => {
+    b.onclick = () => {
+      const p = d.people.find(x => x.id === b.dataset.ren);
+      const n = prompt('New name', p.name);
+      if (n) act('renamePerson', { id: p.id, name: n });
+    };
+  });
+  document.querySelectorAll('[data-hide]').forEach(b => {
+    b.onclick = () => {
+      const p = d.people.find(x => x.id === b.dataset.hide);
+      if (confirm('Hide ' + p.name + '? They are removed from every list, but past attendance is kept.')) {
+        act('hidePerson', { id: p.id });
+      }
+    };
+  });
+  document.querySelectorAll('[data-restore]').forEach(b => {
+    b.onclick = () => act('restorePerson', { id: b.dataset.restore });
+  });
+}
+
+// Public events have their own list of registered people.
+function renderPublic(s) {
+  APP.wk = s.date;
+  const d = APP.data;
+  const rows = d.attendance
+    .filter(a => a.serviceId === s.id && a.weekStart === s.date)
+    .map(a => {
+      const p = (d.publicPeople || []).find(x => x.id === a.personId);
+      return { id: a.personId, name: p ? p.name : '?', checked: a.present !== false && a.present === true };
+    })
+    .sort((x, y) => x.name.localeCompare(y.name));
+  const today = d.today;
+  const open = s.date >= today;
+
+  $('main').innerHTML = `
+    <a class="backlink" href="admin-people.html">← Back to People & team</a>
+    <div class="card">
+      <div class="tname">${esc(s.name)}</div>
+      <div class="sub">Public event · ${fmt(s.date)} · ${rows.length} registered</div>
+    </div>
+    <p class="hint">Tick a person when they arrive. Add new people from People & team.</p>
+    ${rows.map(p => `<div class="prow">
+      <label><input type="checkbox" data-in="${p.id}"${p.checked ? ' checked' : ''}${open ? '' : ' disabled'}> Checked in</label>
+      <span class="nm">${esc(p.name)}</span>
+      <button data-pren="${p.id}">Rename</button>
+      <button class="danger" data-prem="${p.id}"${open ? '' : ' disabled'}>Remove</button>
+    </div>`).join('') || '<p class="note">Nobody is registered for this event yet. Add people from People & team.</p>'}`;
+
+  document.querySelectorAll('[data-in]').forEach(cb => {
+    cb.onchange = () => act('setCheckedIn', { serviceId: s.id, weekStart: s.date, personId: cb.dataset.in, present: cb.checked });
+  });
+  document.querySelectorAll('[data-pren]').forEach(b => {
+    b.onclick = () => {
+      const p = (d.publicPeople || []).find(x => x.id === b.dataset.pren);
+      const n = prompt('New name', p ? p.name : '');
+      if (n) act('renamePublicPerson', { id: b.dataset.pren, name: n });
+    };
+  });
+  document.querySelectorAll('[data-prem]').forEach(b => {
+    b.onclick = () => {
+      if (confirm('Remove this person from this event\'s list?')) {
+        act('setPresent', { serviceId: s.id, weekStart: s.date, personId: b.dataset.prem });
+      }
+    };
+  });
+}
+
+boot('admin-people.html', render);
+</script>
+</body>
+</html>
