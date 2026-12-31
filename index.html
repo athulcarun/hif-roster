@@ -227,24 +227,16 @@ function renderRoster() {
 }
 
 function taskView(tasks, filled, names) {
-  const groups = {}, order = [];
-  tasks.forEach(t => {
-    const g = t.group || '';
-    if (!groups[g]) { groups[g] = []; order.push(g); }
-    groups[g].push(t);
-  });
-  return order.map(g => {
-    const rows = groups[g].map(t => {
-      const ppl = filled.filter(r => r.taskId === t.id).map(r => names[r.personId] || '?').sort();
-      return `<tr>
-        <td><span class="task">${esc(t.name)}</span>${t.description ? `<span class="sub">${esc(t.description)}</span>` : ''}</td>
-        <td class="right">${ppl.length ? ppl.map(n => `<span class="name">${esc(n)}</span>`).join('') : '<span class="empty">Not assigned</span>'}</td>
-      </tr>`;
-    }).join('');
-    return `<section class="panel"><h2>${esc(g)}</h2>
-      <table><thead><tr><th>Task</th><th style="text-align:right">Assigned to</th></tr></thead><tbody>${rows}</tbody></table>
-    </section>`;
+  const rows = tasks.map(t => {
+    const ppl = filled.filter(r => r.taskId === t.id).map(r => names[r.personId] || '?').sort();
+    return `<tr>
+      <td><span class="task">${esc(t.name)}</span>${t.description ? `<span class="sub">${esc(t.description)}</span>` : ''}</td>
+      <td class="right">${ppl.length ? ppl.map(n => `<span class="name">${esc(n)}</span>`).join('') : '<span class="empty">Not assigned</span>'}</td>
+    </tr>`;
   }).join('');
+  return `<section class="panel"><h2>Tasks</h2>
+    <table><thead><tr><th>Task</th><th style="text-align:right">Assigned to</th></tr></thead><tbody>${rows}</tbody></table>
+  </section>`;
 }
 
 function personView(tasks, filled, names) {
@@ -258,7 +250,7 @@ function personView(tasks, filled, names) {
   if (!ids.length) return '<div class="msg">No one is assigned this date.</div>';
   const rows = ids.map(pid => `<tr>
     <td><span class="name">${esc(names[pid] || '?')}</span></td>
-    <td class="right">${map[pid].map(t => `<span class="task">${esc(t.name)}</span><span class="sub">${esc(t.group)}</span>`).join('<div class="gap"></div>')}</td>
+    <td class="right">${map[pid].map(t => `<span class="task">${esc(t.name)}</span>`).join('<div class="gap"></div>')}</td>
   </tr>`).join('');
   return `<section class="panel"><h2>Person view</h2>
     <table><thead><tr><th>Person</th><th style="text-align:right">Tasks</th></tr></thead><tbody>${rows}</tbody></table>

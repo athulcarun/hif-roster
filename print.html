@@ -189,15 +189,8 @@ function serviceTasks() {
 function renderTasks() {
   const tasks = serviceTasks();
   if (!tasks.length) { $('tasks').innerHTML = '<p class="hint">No tasks in this service yet.</p>'; return; }
-  const groups = {}, order = [];
-  tasks.forEach(t => {
-    const g = t.group || '';
-    if (!groups[g]) { groups[g] = []; order.push(g); }
-    groups[g].push(t);
-  });
-  $('tasks').innerHTML = order.map(g =>
-    `<div class="grp">${esc(g)}</div>` +
-    groups[g].map(t => `<label class="opt"><input type="checkbox" value="${esc(t.id)}" checked> ${esc(t.name)}</label>`).join('')
+  $('tasks').innerHTML = tasks.map(t =>
+    `<label class="opt"><input type="checkbox" value="${esc(t.id)}" checked> ${esc(t.name)}</label>`
   ).join('');
 }
 
@@ -226,25 +219,13 @@ function build() {
 function ws0(weeks) { return weeks[0]; }
 
 function pageFor(svcName, sid, ws, tasks, names, useShort, showFooter) {
-  // Group the chosen tasks, keeping their order.
-  const groups = {}, order = [];
-  tasks.forEach(t => {
-    const g = t.group || '';
-    if (!groups[g]) { groups[g] = []; order.push(g); }
-    groups[g].push(t);
-  });
-
-  const rows = order.map(g => {
-    const head = `<tr class="g"><td colspan="2">${esc(g)}</td></tr>`;
-    const body = groups[g].map(t => {
-      const label = useShort && SHORT[t.name] ? SHORT[t.name] : t.name;
-      const ppl = DATA.schedule
-        .filter(r => r.serviceId === sid && r.weekStart === ws && r.taskId === t.id)
-        .map(r => names[r.personId] || '?')
-        .sort();
-      return `<tr><td class="t">${esc(label)}</td><td class="n">${ppl.length ? esc(ppl.join(', ')) : '<span class="empty">—</span>'}</td></tr>`;
-    }).join('');
-    return head + body;
+  const rows = tasks.map(t => {
+    const label = useShort && SHORT[t.name] ? SHORT[t.name] : t.name;
+    const ppl = DATA.schedule
+      .filter(r => r.serviceId === sid && r.weekStart === ws && r.taskId === t.id)
+      .map(r => names[r.personId] || '?')
+      .sort();
+    return `<tr><td class="t">${esc(label)}</td><td class="n">${ppl.length ? esc(ppl.join(', ')) : '<span class="empty">—</span>'}</td></tr>`;
   }).join('');
 
   return `<section class="page">

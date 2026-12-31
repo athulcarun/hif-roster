@@ -37,7 +37,7 @@ function render() {
           <button class="x" data-act="remove" data-task="${r.taskId}" data-person="${pid}">×</button>`}</span>`;
     }).join('');
     const options = tasks.filter(t => !taken.has(t.id))
-      .map(t => `<option value="${t.id}">${esc(t.group)} – ${esc(t.name)}</option>`).join('');
+      .map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('');
     html += `<div class="card">
       <div class="tname">${esc(nameOf(pid))}</div>
       <div class="chips">${chips || '<span class="empty">No tasks yet</span>'}</div>

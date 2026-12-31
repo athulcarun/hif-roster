@@ -53,7 +53,6 @@ function render() {
   tasks.forEach(t => {
     html += `<div class="card">
       <div class="tname">${esc(t.name)}</div>
-      <div class="sub">${esc(t.group)} · needs ${t.slots}</div>
       ${t.description ? `<div class="desc">${esc(t.description)}</div>` : ''}
       <div class="actions">
         <button data-edit="${t.id}">Edit</button>
@@ -108,18 +107,12 @@ function render() {
 }
 
 function editTask(id) {
-  const t = id ? APP.data.tasks.find(x => x.id === id) : { group: '', name: '', description: '', slots: 1 };
-  const group = prompt('Group (e.g. Greeting & Ushering)', t.group);
-  if (group === null) return;
-  const name = prompt('Task name', t.name);
+  const t = id ? APP.data.tasks.find(x => x.id === id) : { name: '', description: '' };
+  const name = prompt('Task title', t.name);
   if (!name) return;
-  const description = prompt('Description (optional)', t.description);
+  const description = prompt('Description (optional)', t.description || '');
   if (description === null) return;
-  const slots = prompt('How many people does this task need? (1–10)', t.slots);
-  if (!slots) return;
-  act('saveTask', {
-    task: { id: id || null, serviceId: APP.sid, group, name, description, slots: Number(slots) }
-  });
+  act('saveTask', { task: { id: id || null, serviceId: APP.sid, name: name, description: description } });
 }
 
 boot('admin-tasks.html', render);
