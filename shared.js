@@ -101,7 +101,8 @@ function header(active) {
     ['admin-task.html', 'By task'],
     ['admin-person.html', 'By person'],
     ['admin-people.html', 'People & team'],
-    ['admin-tasks.html', 'Tasks & services']
+    ['admin-tasks.html', 'Tasks & services'],
+    ['admin-attendance.html', 'Attendance']
   ];
   return `<div class="top">
     <div class="topline"><strong>HIF Roster · Admin</strong><a class="back" href="/">Roster ↗</a></div>
