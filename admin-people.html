@@ -25,6 +25,7 @@
   <div id="bar" class="wrap" style="display:none"></div>
   <main id="main" class="wrap"></main>
 </div>
+<script src="/export.js"></script>
 <script src="/shared.js"></script>
 <script>
 function churchCount() {
@@ -67,7 +68,25 @@ function render() {
     <h3>Public events</h3>
     ${publicEvents.map(s => item(s, eventCount(s) + ' registered', 'Public event · ' + fmt(s.date))).join('') || '<p class="sub">No public events yet.</p>'}`;
 
+  HIFExport.append($('main'), peopleOpts);
   $('addP').onclick = openAddDialog;
+}
+
+function peopleOpts() {
+  const d = APP.data;
+  const church = d.people.filter(p => !p.hidden).map(p => p.name).sort((a, b) => a.localeCompare(b));
+  const num = arr => arr.map((n, i) => ({ label: (i + 1) + '.', value: n }));
+  const sections = [{ heading: 'Church list (' + church.length + ')', rows: num(church) }];
+  d.services.filter(s => s.kind === 'public')
+    .sort((a, b) => (a.date || '').localeCompare(b.date || ''))
+    .forEach(s => {
+      const names = d.attendance
+        .filter(a => a.serviceId === s.id && a.weekStart === s.date)
+        .map(a => { const p = (d.publicPeople || []).find(x => x.id === a.personId); return p ? p.name : '?'; })
+        .sort((a, b) => a.localeCompare(b));
+      sections.push({ heading: s.name + ' · public event (' + names.length + ')', rows: num(names) });
+    });
+  return { title: 'People & team', subtitle: 'Church list and public event lists', filename: 'People and teams', sections };
 }
 
 // Add a person: choose the church list, or one public event's list.

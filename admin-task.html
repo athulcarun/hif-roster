@@ -12,6 +12,7 @@
   <div id="bar" class="wrap"></div>
   <main id="main" class="wrap"></main>
 </div>
+<script src="/export.js"></script>
 <script src="/shared.js"></script>
 <script>
 function render() {
@@ -39,6 +40,17 @@ function render() {
     </div>`;
   });
   $('main').innerHTML = html || '<p class="note">No tasks in this service yet.</p>';
+  HIFExport.append($('main'), taskOpts);
+}
+
+function taskOpts() {
+  const s = svcById(APP.sid) || {};
+  const rows = APP.data.schedule.filter(r => r.serviceId === APP.sid && r.weekStart === APP.wk);
+  const lines = APP.data.tasks.filter(t => t.serviceId === APP.sid).map(t => ({
+    label: t.name,
+    value: rows.filter(r => r.taskId === t.id).map(r => nameOf(r.personId)).sort().join(', ') || '—'
+  }));
+  return { title: s.name || 'Schedule', subtitle: 'By task · ' + fmt(APP.wk), filename: (s.name || 'Schedule') + ' by task ' + APP.wk, sections: [{ heading: 'Tasks', rows: lines }] };
 }
 boot('admin-task.html', render);
 </script>

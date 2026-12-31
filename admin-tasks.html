@@ -12,8 +12,24 @@
   <div id="bar" class="wrap" style="display:none"></div>
   <main id="main" class="wrap"></main>
 </div>
+<script src="/export.js"></script>
 <script src="/shared.js"></script>
 <script>
+function servicesOpts() {
+  const all = APP.data.services;
+  const events = all.filter(isEventSvc).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+  const weekly = all.filter(s => !isEventSvc(s));
+  return {
+    title: 'Services & events',
+    subtitle: all.length + ' in total',
+    filename: 'Services and events',
+    sections: [
+      { heading: 'One-time events', rows: events.map((e, i) => ({ label: (i + 1) + '. ' + e.name, value: (e.kind === 'church' ? 'Church event' : 'Public event') + ' · ' + fmt(e.date) })) },
+      { heading: 'Weekly services', rows: weekly.map((s, i) => ({ label: (i + 1) + '. ' + s.name, value: 'Weekly service' })) }
+    ]
+  };
+}
+
 function row(s) {
   const sub = isEventSvc(s)
     ? `${s.kind === 'church' ? 'Church event' : 'Public event'} · ${fmt(s.date)}`
@@ -38,6 +54,7 @@ function render() {
     <div class="actions"><button id="addS">+ New weekly service</button></div>
     ${weekly.map(row).join('') || '<p class="sub">No weekly services yet.</p>'}`;
 
+  HIFExport.append($('main'), servicesOpts);
   $('newEv').onclick = eventDialog;
   $('addS').onclick = () => {
     const n = prompt('New weekly service name');

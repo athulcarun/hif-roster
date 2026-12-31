@@ -12,6 +12,7 @@
   <div id="bar" class="wrap"></div>
   <main id="main" class="wrap"></main>
 </div>
+<script src="/export.js"></script>
 <script src="/shared.js"></script>
 <script>
 function render() {
@@ -45,6 +46,20 @@ function render() {
     </div>`;
   });
   $('main').innerHTML = html;
+  HIFExport.append($('main'), personOpts);
+}
+
+function personOpts() {
+  const s = svcById(APP.sid) || {};
+  const rows = APP.data.schedule.filter(r => r.serviceId === APP.sid && r.weekStart === APP.wk);
+  const lines = teamIds().map(pid => ({
+    label: nameOf(pid),
+    value: rows.filter(r => r.personId === pid).map(r => {
+      const t = APP.data.tasks.find(x => x.id === r.taskId);
+      return t ? t.name : '?';
+    }).join(', ') || '—'
+  }));
+  return { title: s.name || 'Schedule', subtitle: 'By person · ' + fmt(APP.wk), filename: (s.name || 'Schedule') + ' by person ' + APP.wk, sections: [{ heading: 'People', rows: lines }] };
 }
 boot('admin-person.html', render);
 </script>

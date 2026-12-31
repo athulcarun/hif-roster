@@ -20,6 +20,7 @@
   <div id="bar" class="wrap" style="display:none"></div>
   <main id="main" class="wrap"></main>
 </div>
+<script src="/export.js"></script>
 <script src="/shared.js"></script>
 <script>
 // The service or event to show comes from the link, e.g. admin-list.html?sid=s123
@@ -36,6 +37,22 @@ function render() {
   APP.sid = s.id;
   if (s.kind === 'public') renderPublic(s);
   else renderChurch(s);
+}
+
+function churchOpts(s) {
+  const d = APP.data;
+  const on = d.people.filter(p => !p.hidden && d.team.some(t => t.serviceId === s.id && t.personId === p.id && t.on)).map(p => p.name).sort();
+  const off = d.people.filter(p => !p.hidden && !on.includes(p.name)).map(p => p.name).sort();
+  const num = arr => arr.map((n, i) => ({ label: (i + 1) + '.', value: n }));
+  return {
+    title: s.name,
+    subtitle: 'Church list · ' + (s.kind === 'church' ? 'church event' : 'weekly service'),
+    filename: s.name + ' list',
+    sections: [
+      { heading: 'Available here (' + on.length + ')', rows: num(on) },
+      { heading: 'Not available here (' + off.length + ')', rows: num(off) }
+    ]
+  };
 }
 
 // Church services and church events use the church list.
@@ -67,6 +84,7 @@ function renderChurch(s) {
       <button data-restore="${p.id}">Restore</button>
     </div>`).join('') || '<p class="sub">No hidden people.</p>'}`;
 
+  HIFExport.append($('main'), () => churchOpts(s));
   $('offAll').onclick = () => {
     if (confirm('Turn OFF every person here? Their names in upcoming dates will be removed.')) {
       act('turnOffAll', { serviceId: s.id });
@@ -93,6 +111,26 @@ function renderChurch(s) {
   document.querySelectorAll('[data-restore]').forEach(b => {
     b.onclick = () => act('restorePerson', { id: b.dataset.restore });
   });
+}
+
+function publicOpts(s) {
+  const d = APP.data;
+  const list = d.attendance
+    .filter(a => a.serviceId === s.id && a.weekStart === s.date)
+    .map(a => {
+      const p = (d.publicPeople || []).find(x => x.id === a.personId);
+      return { name: p ? p.name : '?', checked: a.present === true };
+    })
+    .sort((x, y) => x.name.localeCompare(y.name));
+  return {
+    title: s.name,
+    subtitle: 'Public event · ' + fmt(s.date),
+    filename: s.name + ' registered',
+    sections: [{
+      heading: 'Registered (' + list.length + ')',
+      rows: list.map((n, i) => ({ label: (i + 1) + '.', value: n.name + (n.checked ? ' (checked in)' : '') }))
+    }]
+  };
 }
 
 // Public events have their own list of registered people.
@@ -123,6 +161,7 @@ function renderPublic(s) {
       <button class="danger" data-prem="${p.id}"${open ? '' : ' disabled'}>Remove</button>
     </div>`).join('') || '<p class="note">Nobody is registered for this event yet. Add people from People & team.</p>'}`;
 
+  HIFExport.append($('main'), () => publicOpts(s));
   document.querySelectorAll('[data-in]').forEach(cb => {
     cb.onchange = () => act('setCheckedIn', { serviceId: s.id, weekStart: s.date, personId: cb.dataset.in, present: cb.checked });
   });

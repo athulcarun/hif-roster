@@ -56,13 +56,14 @@
     <div id="present"></div>
 
     <h3>Did not join <span class="count" id="ac"></span></h3>
-    <div class="actions"><button id="printBtn" class="primary">Print attendance</button></div>
+    <div id="expBar"></div>
     <div id="absent"></div>
   </main>
 </div>
 
 <div id="printArea"></div>
 
+<script src="/export.js"></script>
 <script src="/shared.js"></script>
 <script>
 const parts = s => String(s || '').split('|').filter(Boolean);
@@ -162,6 +163,7 @@ function render() {
     ? `<ol class="numbered">${absent.map(n => `<li><span class="lbl">${esc(n)}</span></li>`).join('')}</ol>`
     : '<p class="empty">Everyone expected has joined.</p>';
 
+  HIFExport.bar($('expBar'), attOpts);
   drawSugg();
 }
 
@@ -200,6 +202,28 @@ function drawSugg() {
     }
   }
   $('sugg').innerHTML = h;
+}
+
+function attOpts() {
+  const s = svcById(APP.sid) || {};
+  const all = rows();
+  const checked = all.filter(a => a.present !== false).map(a => nameOf(a.personId)).sort((x, y) => x.localeCompare(y));
+  const checkedIds = new Set(all.filter(a => a.present !== false).map(a => a.personId));
+  const absent = publicMode()
+    ? all.filter(a => a.present === false && !checkedIds.has(a.personId)).map(a => nameOf(a.personId))
+    : teamIds().filter(id => !checkedIds.has(id)).map(nameOf);
+  absent.sort((x, y) => x.localeCompare(y));
+  const kind = s.kind === 'public' ? 'Public event' : s.kind === 'church' ? 'Church event' : 'Service';
+  const num = arr => arr.map((n, i) => ({ label: (i + 1) + '.', value: n }));
+  return {
+    title: s.name || 'Attendance',
+    subtitle: kind + ' · ' + fmt(APP.wk),
+    filename: (s.name || 'Attendance') + ' ' + APP.wk,
+    sections: [
+      { heading: 'Present (' + checked.length + ')', rows: num(checked) },
+      { heading: (publicMode() ? 'Registered, not checked in' : 'Did not join') + ' (' + absent.length + ')', rows: num(absent) }
+    ]
+  };
 }
 
 function printAttendance() {

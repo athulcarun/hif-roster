@@ -116,6 +116,7 @@
       <a class="printbtn" href="/print.html">🖨&nbsp; Print or save as PDF</a>
     </div>
     <div id="list"><div class="msg">Loading…</div></div>
+    <div id="rosterExp"></div>
   </section>
 </main>
 
@@ -124,6 +125,7 @@
 
 <footer><a href="/admin.html">admin</a></footer>
 
+<script src="/export.js"></script>
 <script>
 let DATA = null;
 let VIEW = 'task';
@@ -213,6 +215,7 @@ function setView(v) {
 
 function renderRoster() {
   if (!DATA) return;
+  if ($('rosterExp')) HIFExport.bar($('rosterExp'), rosterOpts);
   const sid = $('svc').value;
   const weeks = $('wk').value === 'all' ? DATA.weeks.map(w => w.weekStart) : [$('wk').value];
   const names = Object.fromEntries(DATA.people.map(p => [p.id, p.name]));
@@ -226,6 +229,37 @@ function renderRoster() {
     const body = VIEW === 'task' ? taskView(tasks, filled, names) : personView(tasks, filled, names);
     return `<h2 class="week-h">${isEv(svcOf(sid)) ? 'Date' : 'Week of'} ${fmt(ws)}</h2>${body}`;
   }).join('');
+}
+
+// Export of the roster for the chosen service and date(s).
+function rosterOpts() {
+  const sid = $('svc').value;
+  const s = svcOf(sid) || {};
+  const weeks = $('wk').value === 'all' ? DATA.weeks.map(w => w.weekStart) : [$('wk').value];
+  const names = Object.fromEntries(DATA.people.map(p => [p.id, p.name]));
+  const tasks = DATA.tasks.filter(t => t.serviceId === sid);
+  const sections = [];
+  weeks.forEach(ws => {
+    const filled = DATA.schedule.filter(r => r.serviceId === sid && r.weekStart === ws);
+    const heading = (isEv(s) ? 'Date ' : 'Week of ') + fmt(ws);
+    if (VIEW === 'task') {
+      sections.push({ heading, rows: tasks.map(t => ({
+        label: t.name,
+        value: filled.filter(r => r.taskId === t.id).map(r => names[r.personId] || '?').sort().join(', ') || 'Not assigned'
+      })) });
+    } else {
+      const byPerson = {};
+      filled.forEach(r => {
+        const t = tasks.find(x => x.id === r.taskId);
+        if (!t) return;
+        (byPerson[r.personId] = byPerson[r.personId] || []).push(t.name);
+      });
+      sections.push({ heading, rows: Object.keys(byPerson)
+        .sort((a, b) => (names[a] || '').localeCompare(names[b] || ''))
+        .map(pid => ({ label: names[pid] || '?', value: byPerson[pid].join(', ') })) });
+    }
+  });
+  return { title: s.name || 'Roster', subtitle: VIEW === 'task' ? 'Task view' : 'Person view', filename: (s.name || 'Roster') + ' roster', sections };
 }
 
 function taskView(tasks, filled, names) {

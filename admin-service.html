@@ -15,6 +15,7 @@
   <div id="bar" class="wrap" style="display:none"></div>
   <main id="main" class="wrap"></main>
 </div>
+<script src="/export.js"></script>
 <script src="/shared.js"></script>
 <script>
 // The service or event to show comes from the link, e.g. admin-service.html?sid=s123
@@ -56,6 +57,7 @@ function render() {
       </div>
     </div>`).join('') || '<p class="note">No tasks yet. Add the first task above.</p>'}`;
 
+  HIFExport.append($('main'), () => serviceOpts(s));
   $('renS').onclick = () => {
     const n = prompt('New name', s.name);
     if (n) act('renameService', { id: s.id, name: n });
@@ -76,6 +78,16 @@ function render() {
       if (confirm('Delete this task and its names in all dates?')) act('deleteTask', { id: b.dataset.deltask });
     };
   });
+}
+
+function serviceOpts(s) {
+  const tasks = APP.data.tasks.filter(t => t.serviceId === s.id);
+  return {
+    title: s.name,
+    subtitle: 'Tasks',
+    filename: s.name + ' tasks',
+    sections: [{ heading: 'Tasks (' + tasks.length + ')', rows: tasks.map((t, i) => ({ label: (i + 1) + '. ' + t.name, value: t.description || '' })) }]
+  };
 }
 
 function editTask(id) {
