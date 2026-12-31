@@ -274,7 +274,6 @@ async function run(b, d, info) {
       const t0 = b.task || {};
       const name = clean(t0.name);
       if (!name) throw httpError(400, 'Task name is required.');
-      const slots = Math.min(10, Math.max(1, parseInt(t0.slots, 10) || 1));
       let t = t0.id ? d.Tasks.find(x => x.id === t0.id) : null;
       if (t0.id && !t) throw httpError(404, 'Task not found.');
       if (!t) {
@@ -282,7 +281,7 @@ async function run(b, d, info) {
         t = { id: db.newId('t'), serviceId: t0.serviceId };
         d.Tasks.push(t);
       }
-      Object.assign(t, { group: clean(t0.group), name, description: clean(t0.description), slots });
+      Object.assign(t, { group: '', name, description: clean(t0.description), slots: 1 });
       await db.write('Tasks', d.Tasks);
       return { ok: true };
     }
@@ -344,7 +343,8 @@ async function run(b, d, info) {
       let unfilled = 0;
       tasks.forEach(t => {
         const have = kept.filter(r => r.taskId === t.id).length;
-        const need = Math.max(0, (t.slots || 1) - have);
+        // Random assign fills a task only if nobody is on it yet. Multiple people can still be added by hand.
+        const need = have > 0 ? 0 : 1;
         for (let i = 0; i < need; i++) {
           if (pool.length) {
             added.push({ serviceId: sid, weekStart: wk, taskId: t.id, personId: pool.pop(), fixed: false });
@@ -499,6 +499,14 @@ async function run(b, d, info) {
   }
 }
 
+// One-time clean-up: remove task groups and the people-per-task count. Runs only when needed.
+async function migrateTasks(d) {
+  const needs = d.Tasks.some(t => t.group || t.slots !== 1);
+  if (!needs) return;
+  d.Tasks.forEach(t => { t.group = ''; t.slots = 1; });
+  await db.write('Tasks', d.Tasks);
+}
+
 // Keep the schedule to its eight-week window, but never remove event schedules.
 async function prune(d, info) {
   const eventIds = new Set(d.Services.filter(isEvent).map(s => s.id));
@@ -514,6 +522,7 @@ module.exports = async (req, res) => {
     await db.ensureReady();
     const info = W.windowInfo();
     const d = await db.readAll(TABS);
+    await migrateTasks(d);
     await prune(d, info);
     const result = await run(body, d, info);
     res.setHeader('Cache-Control', 'no-store');
