@@ -10,14 +10,21 @@
   body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#f1f5f9;color:#0f172a;min-height:100vh;padding-bottom:40px}
   header{background:linear-gradient(135deg,#312e81,#4f46e5 55%,#06b6d4);color:#fff;padding:20px 0 22px;border-radius:0 0 24px 24px}
   .wrap{max-width:820px;margin:0 auto;padding:0 16px}
-  .brand{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+  .brand{display:flex;align-items:center;gap:12px}
   .brand svg{width:40px;height:40px;flex:none}
   .brand h1{margin:0;font-size:1.45rem;flex:1}
   .admin-btn{background:rgba(255,255,255,.2);color:#fff;text-decoration:none;font-weight:600;font-size:.9rem;padding:8px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.35)}
-  select{width:100%;appearance:none;font:inherit;font-size:1rem;padding:12px 14px;border:0;border-radius:12px;background:#fff;color:#0f172a;box-shadow:0 2px 8px rgba(0,0,0,.15);margin-bottom:10px}
-  .toggle{display:flex;background:rgba(255,255,255,.2);border-radius:12px;padding:4px}
-  .toggle button{flex:1;font:inherit;font-weight:600;font-size:.95rem;border:0;background:transparent;color:#fff;padding:9px;border-radius:9px;cursor:pointer}
-  .toggle button.on{background:#fff;color:#312e81}
+  [hidden]{display:none!important}
+  .big{display:block;width:100%;font:inherit;font-size:1.1rem;font-weight:700;padding:20px;border:0;border-radius:16px;background:#fff;color:#312e81;box-shadow:0 2px 10px rgba(15,23,42,.08);margin:14px 0;cursor:pointer;text-align:left}
+  .big small{display:block;font-weight:400;font-size:.9rem;color:#64748b;margin-top:4px}
+  .big.primary{background:#4f46e5;color:#fff}
+  .big.primary small{color:#e0e7ff}
+  .back{background:none;border:0;color:#4f46e5;font:inherit;font-size:1rem;font-weight:600;padding:12px 0;cursor:pointer}
+  .hello{margin:26px 4px 0;font-size:1.25rem;color:#312e81}
+  select,input[type=text]{width:100%;appearance:none;font:inherit;font-size:1rem;padding:12px 14px;border:0;border-radius:12px;background:#fff;color:#0f172a;box-shadow:0 2px 8px rgba(0,0,0,.08);margin:6px 0 12px}
+  .toggle{display:flex;background:#e2e8f0;border-radius:12px;padding:4px;margin-bottom:6px}
+  .toggle button{flex:1;font:inherit;font-weight:600;font-size:.95rem;border:0;background:transparent;color:#475569;padding:9px;border-radius:9px;cursor:pointer}
+  .toggle button.on{background:#fff;color:#312e81;box-shadow:0 1px 3px rgba(0,0,0,.08)}
   .week-h{margin:26px 4px 0;font-size:1rem;color:#312e81}
   .panel{background:#fff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,.06),0 4px 14px rgba(15,23,42,.04);margin:12px 0;overflow:hidden}
   .panel h2{margin:0;padding:12px 16px;font-size:.75rem;font-weight:800;color:#4f46e5;text-transform:uppercase;letter-spacing:.08em;background:#f8fafc;border-bottom:1px solid #e2e8f0}
@@ -32,6 +39,18 @@
   .gap{height:6px}
   .empty{color:#94a3b8;font-style:italic}
   .msg{padding:30px 10px;text-align:center;color:#64748b}
+  .form{background:#fff;border-radius:16px;padding:16px;box-shadow:0 1px 3px rgba(15,23,42,.06)}
+  .form label{display:block;font-size:.8rem;font-weight:700;color:#4f46e5;text-transform:uppercase;letter-spacing:.06em;margin-top:6px}
+  .plist{max-height:340px;overflow:auto;border:1px solid #e2e8f0;border-radius:12px;padding:4px 10px;margin-bottom:12px}
+  .plist label{display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid #f1f5f9;font-size:1rem;color:#0f172a;text-transform:none;letter-spacing:0;margin:0;font-weight:400}
+  .plist label:last-child{border-bottom:0}
+  textarea{width:100%;font:inherit;font-size:1rem;padding:12px 14px;border:1px solid #e2e8f0;border-radius:12px;margin:6px 0 4px;resize:vertical}
+  .count{font-size:.85rem;color:#64748b;margin:4px 0 12px}
+  .submit{width:100%;font:inherit;font-size:1.05rem;font-weight:700;padding:16px;border:0;border-radius:14px;background:#4f46e5;color:#fff;cursor:pointer}
+  .submit:disabled{opacity:.6}
+  .err{color:#b91c1c;font-size:.92rem;min-height:1.2em;margin-top:8px}
+  .thanks{text-align:center;padding:30px 10px}
+  .thanks h2{color:#312e81;margin:0 0 10px}
   footer{text-align:center;padding:24px 10px}
   footer a{font-size:.72rem;color:#94a3b8;text-decoration:none}
 </style>
@@ -51,21 +70,42 @@
       <h1>HIF Roster</h1>
       <a class="admin-btn" href="/admin.html">Admin</a>
     </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- Welcome screen -->
+  <section id="home">
+    <h2 class="hello">What would you like to do?</h2>
+    <button class="big" onclick="show('roster')">View roster<small>See who is serving in each service</small></button>
+    <button class="big primary" onclick="show('attend')">Mark attendance<small>Tell us you are here for a service</small></button>
+  </section>
+
+  <!-- Roster -->
+  <section id="roster" hidden>
+    <button class="back" onclick="show('home')">← Back</button>
     <select id="svc"></select>
     <select id="wk"></select>
     <div class="toggle">
       <button id="vTask" class="on" onclick="setView('task')">Task view</button>
       <button id="vPerson" onclick="setView('person')">Person view</button>
     </div>
-  </div>
-</header>
+    <div id="list"><div class="msg">Loading…</div></div>
+  </section>
 
-<main class="wrap" id="list"><div class="msg">Loading…</div></main>
+  <!-- Attendance -->
+  <section id="attend" hidden>
+    <button class="back" onclick="show('home')">← Back</button>
+    <div id="attendForm"><div class="msg">Loading…</div></div>
+  </section>
+</main>
+
 <footer><a href="/admin.html">admin</a></footer>
 
 <script>
 let DATA = null;
 let VIEW = 'task';
+let CHECKED = new Set();
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = ws => new Date(ws + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -75,29 +115,41 @@ fetch('/api/data')
   .then(d => {
     if (d.error) throw new Error(d.error);
     DATA = d;
-    init();
+    initRoster();
   })
-  .catch(e => { $('list').innerHTML = `<div class="msg">Could not load the roster.<br>${esc(e.message)}</div>`; });
+  .catch(e => {
+    $('list').innerHTML = `<div class="msg">Could not load the roster.<br>${esc(e.message)}</div>`;
+    $('attendForm').innerHTML = `<div class="msg">Could not load the form.<br>${esc(e.message)}</div>`;
+  });
 
-function init() {
+function show(which) {
+  ['home', 'roster', 'attend'].forEach(s => { $(s).hidden = s !== which; });
+  if (which === 'attend' && DATA) renderAttend();
+  window.scrollTo(0, 0);
+}
+
+/* ---------- Roster ---------- */
+
+function initRoster() {
   const upcoming = DATA.weeks.find(w => w.status === 'future') || DATA.weeks[0];
   $('svc').innerHTML = DATA.services.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
   $('wk').innerHTML = '<option value="all">All 8 weeks</option>' + DATA.weeks.map(w =>
     `<option value="${w.weekStart}">${fmt(w.weekStart)}${w.status === 'future' ? ' · upcoming' : w.status === 'current' ? ' · this week' : ''}</option>`).join('');
   $('wk').value = upcoming.weekStart;
-  $('svc').onchange = render;
-  $('wk').onchange = render;
-  render();
+  $('svc').onchange = renderRoster;
+  $('wk').onchange = renderRoster;
+  renderRoster();
 }
 
 function setView(v) {
   VIEW = v;
   $('vTask').className = v === 'task' ? 'on' : '';
   $('vPerson').className = v === 'person' ? 'on' : '';
-  render();
+  renderRoster();
 }
 
-function render() {
+function renderRoster() {
+  if (!DATA) return;
   const sid = $('svc').value;
   const weeks = $('wk').value === 'all' ? DATA.weeks.map(w => w.weekStart) : [$('wk').value];
   const names = Object.fromEntries(DATA.people.map(p => [p.id, p.name]));
@@ -150,6 +202,100 @@ function personView(tasks, filled, names) {
   return `<section class="panel"><h2>Person view</h2>
     <table><thead><tr><th>Person</th><th style="text-align:right">Tasks</th></tr></thead><tbody>${rows}</tbody></table>
   </section>`;
+}
+
+/* ---------- Attendance form ---------- */
+
+function renderAttend() {
+  const open = DATA.weeks.filter(w => w.status !== 'past');
+  const upcoming = DATA.weeks.find(w => w.status === 'future');
+  CHECKED = new Set();
+  $('attendForm').innerHTML = `
+    <div class="form">
+      <label for="aSvc">Service</label>
+      <select id="aSvc">${DATA.services.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select>
+      <label for="aWk">Date</label>
+      <select id="aWk">${open.map(w => `<option value="${w.weekStart}"${upcoming && w.weekStart === upcoming.weekStart ? ' selected' : ''}>${fmt(w.weekStart)}${w.status === 'current' ? ' · this week' : ' · upcoming'}</option>`).join('')}</select>
+
+      <label for="aSearch">Who is here? Tick your name</label>
+      <input id="aSearch" type="text" placeholder="Search your name…" autocomplete="off">
+      <div class="plist" id="aPeople"></div>
+
+      <label for="aGuests">Guests who came with you (one name per line)</label>
+      <textarea id="aGuests" rows="4" placeholder="Leave empty if no guests"></textarea>
+      <div class="count" id="aCount"></div>
+
+      <button class="submit" id="aSubmit">Submit attendance</button>
+      <div class="err" id="aMsg"></div>
+    </div>`;
+  drawPeople();
+  updateCount();
+  $('aSearch').oninput = drawPeople;
+  $('aGuests').oninput = updateCount;
+  $('aSubmit').onclick = submitAttend;
+}
+
+function drawPeople() {
+  const q = $('aSearch').value.trim().toLowerCase();
+  const list = DATA.people
+    .filter(p => !q || p.name.toLowerCase().includes(q))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  $('aPeople').innerHTML = list.length
+    ? list.map(p => `<label><input type="checkbox" value="${esc(p.id)}"${CHECKED.has(p.id) ? ' checked' : ''}> ${esc(p.name)}</label>`).join('')
+    : '<div class="msg">No names match.</div>';
+  $('aPeople').querySelectorAll('input[type=checkbox]').forEach(cb => {
+    cb.onchange = () => {
+      if (cb.checked) CHECKED.add(cb.value); else CHECKED.delete(cb.value);
+      updateCount();
+    };
+  });
+}
+
+function guestList() {
+  return $('aGuests').value.split('\n').map(s => s.trim()).filter(Boolean);
+}
+
+function updateCount() {
+  const total = CHECKED.size + guestList().length;
+  $('aCount').textContent = total
+    ? `You are marking ${total} ${total === 1 ? 'person' : 'people'}.`
+    : '';
+}
+
+async function submitAttend() {
+  const guests = guestList();
+  $('aMsg').textContent = '';
+  if (!CHECKED.size && !guests.length) {
+    $('aMsg').textContent = 'Please tick your name, or add a guest.';
+    return;
+  }
+  const btn = $('aSubmit');
+  btn.disabled = true;
+  btn.textContent = 'Submitting…';
+  try {
+    const r = await fetch('/api/attend', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        serviceId: $('aSvc').value,
+        weekStart: $('aWk').value,
+        personIds: [...CHECKED],
+        guests
+      })
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'Could not submit.');
+    $('attendForm').innerHTML = `
+      <div class="form thanks">
+        <h2>Thank you!</h2>
+        <p>Your attendance has been received. The team will confirm it shortly.</p>
+        <button class="submit" onclick="renderAttend()">Mark another</button>
+      </div>`;
+  } catch (e) {
+    btn.disabled = false;
+    btn.textContent = 'Submit attendance';
+    $('aMsg').textContent = e.message;
+  }
 }
 </script>
 </body>
