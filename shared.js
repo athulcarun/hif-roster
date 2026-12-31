@@ -1,3 +1,4 @@
+(function () { const s = document.createElement('script'); s.src = '/clear.js'; document.head.appendChild(s); })();
 const APP = { data: null, sid: null, wk: null, render: function () {} };
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
