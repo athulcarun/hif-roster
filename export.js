@@ -1,17 +1,22 @@
 // Shared export for every page: PDF (browser print), text, and image (PNG).
 // A page gives an options object: { title, subtitle, filename, sections: [{ heading, rows: [{ label, value }] }] }
+// Compact layout arranges sections in columns and tightens spacing so it fits on one A4 page.
 const HIFExport = (function () {
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fileSafe = s => String(s || 'export').replace(/[\\/:*?"<>|]/g, '_');
+  const KEY = 'hifCompact';
+  const isCompact = () => localStorage.getItem(KEY) !== 'no';
 
   const style = document.createElement('style');
   style.textContent = `
-    .hif-exp{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 6px}
+    .hif-exp{margin:16px 0 6px}
+    .hif-exp .btns{display:flex;gap:8px;flex-wrap:wrap}
     .hif-exp button{flex:1;min-width:120px;font:inherit;font-weight:700;font-size:.92rem;border:0;border-radius:12px;padding:12px 10px;background:#fff;color:#312e81;box-shadow:0 2px 8px rgba(15,23,42,.10);cursor:pointer}
     .hif-exp button.pdf{background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff}
+    .hif-exp .cmp{display:flex;align-items:center;gap:8px;font-size:.9rem;color:#334155;margin:0 0 8px 2px}
     #hifExportArea{display:none}
     @media print{
-      @page{size:A4 portrait;margin:10mm}
+      @page{size:A4 portrait;margin:8mm}
       body.hif-exporting > *:not(#hifExportArea){display:none!important}
       body.hif-exporting #hifExportArea{display:block!important;font-family:Arial,sans-serif;color:#000}
       #hifExportArea h1{font-size:14pt;margin:0 0 2px}
@@ -20,14 +25,23 @@ const HIFExport = (function () {
       #hifExportArea table{width:100%;border-collapse:collapse;font-size:9.5pt;line-height:1.3}
       #hifExportArea td{padding:2px 6px;border-bottom:1px solid #ccc;vertical-align:top}
       #hifExportArea td.l{width:36%;font-weight:700}
+      /* Compact: columns, tight spacing, one page */
+      #hifExportArea.cmp .cols{column-count:3;column-gap:12px}
+      #hifExportArea.cmp h1{font-size:12pt;margin:0}
+      #hifExportArea.cmp .sub2{font-size:8.5pt;margin:0 0 4px}
+      #hifExportArea.cmp .sec{break-inside:avoid;display:block;margin:0 0 6px}
+      #hifExportArea.cmp h2{font-size:9pt;margin:4px 0 2px}
+      #hifExportArea.cmp table{font-size:8pt;line-height:1.15}
+      #hifExportArea.cmp td{padding:1px 4px}
+      #hifExportArea.cmp td.l{width:40%}
     }`;
   document.head.appendChild(style);
 
-  function toText(o) {
+  function toText(o, compact) {
     const out = [o.title || ''];
     if (o.subtitle) out.push(o.subtitle);
     (o.sections || []).forEach(sec => {
-      out.push('');
+      if (!compact) out.push('');
       if (sec.heading) out.push(sec.heading.toUpperCase());
       (sec.rows || []).forEach(r => {
         if (r.label && r.value) out.push(r.label + ': ' + r.value);
@@ -38,7 +52,8 @@ const HIFExport = (function () {
   }
 
   function showText(o) {
-    const txt = toText(o);
+    const compact = isCompact();
+    const txt = toText(o, compact);
     const ov = document.createElement('div');
     ov.setAttribute('style', 'position:fixed;inset:0;background:rgba(15,23,42,.5);display:flex;align-items:center;justify-content:center;padding:16px;z-index:70');
     ov.innerHTML = '<div style="background:#fff;border-radius:16px;padding:16px;width:100%;max-width:640px">' +
@@ -67,7 +82,7 @@ const HIFExport = (function () {
   }
 
   // PDF: the browser's own print window. Choose "Save as PDF" as the destination.
-  function toPDF(o) {
+  function toPDF(o, compact) {
     let area = document.getElementById('hifExportArea');
     if (!area) {
       area = document.createElement('div');
@@ -75,9 +90,10 @@ const HIFExport = (function () {
       document.body.appendChild(area);
     }
     const body = (o.sections || []).map(sec => `
-      <h2>${esc(sec.heading || '')}</h2>
-      <table>${(sec.rows || []).map(r => `<tr>${r.label ? `<td class="l">${esc(r.label)}</td>` : ''}<td>${esc(r.value || '')}</td></tr>`).join('')}</table>`).join('');
-    area.innerHTML = `<h1>${esc(o.title || '')}</h1>${o.subtitle ? `<div class="sub2">${esc(o.subtitle)}</div>` : ''}${body}`;
+      <div class="sec"><h2>${esc(sec.heading || '')}</h2>
+      <table>${(sec.rows || []).map(r => `<tr>${r.label ? `<td class="l">${esc(r.label)}</td>` : ''}<td>${esc(r.value || '')}</td></tr>`).join('')}</table></div>`).join('');
+    area.className = compact ? 'cmp' : '';
+    area.innerHTML = `<h1>${esc(o.title || '')}</h1>${o.subtitle ? `<div class="sub2">${esc(o.subtitle)}</div>` : ''}<div class="cols">${body}</div>`;
     document.body.classList.add('hif-exporting');
     const done = () => { document.body.classList.remove('hif-exporting'); window.removeEventListener('afterprint', done); };
     window.addEventListener('afterprint', done);
@@ -97,28 +113,45 @@ const HIFExport = (function () {
     return lines;
   }
 
-  // Image: one PNG page with every section.
-  function toPNG(o) {
-    const W = 1200, pad = 48, colT = 360, gap = 24, colN = W - pad * 2 - colT - gap;
-    const lh = 34;
+  // Image: one PNG page. Compact puts sections in three columns; normal uses one column.
+  function toPNG(o, compact) {
+    const W = compact ? 1400 : 1200;
+    const pad = compact ? 32 : 48;
+    const cols = compact ? 3 : 1;
+    const colGap = compact ? 28 : 0;
+    const colW = (W - pad * 2 - colGap * (cols - 1)) / cols;
+    const fs = compact ? 20 : 24;
+    const lh = compact ? 26 : 34;
+    const pad2 = compact ? 6 : 18;
+    const headH = compact ? 36 : 46;
     const m = document.createElement('canvas').getContext('2d');
-    const blocks = [];
-    let y = pad + 90 + (o.subtitle ? 36 : 0);
-    (o.sections || []).forEach(sec => {
-      blocks.push({ kind: 'head', text: sec.heading || '', y });
-      y += 46;
+
+    // Measure every section as a block of lines.
+    const sections = (o.sections || []).map(sec => {
+      const lines = [];
       (sec.rows || []).forEach(r => {
-        m.font = 'bold 24px Arial';
-        const tl = r.label ? wrap(m, r.label, colT) : [];
-        m.font = '24px Arial';
-        const vl = wrap(m, r.value || '', r.label ? colN : W - pad * 2);
-        const h = Math.max(tl.length, vl.length, 1) * lh + 18;
-        blocks.push({ kind: 'row', tl, vl, y, h, full: !r.label });
-        y += h;
+        m.font = 'bold ' + fs + 'px Arial';
+        const tl = r.label ? wrap(m, r.label, colW) : [];
+        m.font = fs + 'px Arial';
+        const vl = wrap(m, r.value || '', colW);
+        lines.push({ tl, vl, h: (tl.length + vl.length) * lh + pad2, label: !!r.label });
       });
-      y += 22;
+      const h = headH + lines.reduce((a, l) => a + l.h, 0) + (compact ? 10 : 22);
+      return { heading: sec.heading || '', lines, h, sep: 0 };
     });
-    const H = y + pad;
+
+    // Place sections into columns, always filling the shortest column first.
+    const colH = new Array(cols).fill(0);
+    sections.forEach(sec => {
+      let c = 0;
+      for (let i = 1; i < cols; i++) if (colH[i] < colH[c]) c = i;
+      sec.col = c;
+      sec.y = colH[c];
+      colH[c] += sec.h;
+    });
+
+    const top = pad + (compact ? 60 : 90) + (o.subtitle ? (compact ? 26 : 36) : 0);
+    const H = top + Math.max(...colH, 0) + pad;
     const canvas = document.createElement('canvas');
     canvas.width = W;
     canvas.height = H;
@@ -126,32 +159,35 @@ const HIFExport = (function () {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = '#312e81';
-    ctx.font = 'bold 38px Arial';
-    ctx.fillText(o.title || '', pad, pad + 38);
+    ctx.font = 'bold ' + (compact ? 30 : 38) + 'px Arial';
+    ctx.fillText(o.title || '', pad, pad + (compact ? 30 : 38));
     if (o.subtitle) {
       ctx.fillStyle = '#475569';
-      ctx.font = '26px Arial';
-      ctx.fillText(o.subtitle, pad, pad + 78);
+      ctx.font = (compact ? 20 : 26) + 'px Arial';
+      ctx.fillText(o.subtitle, pad, pad + (compact ? 60 : 78));
     }
-    blocks.forEach(b => {
-      if (b.kind === 'head') {
-        ctx.fillStyle = '#4f46e5';
-        ctx.font = 'bold 22px Arial';
-        ctx.fillText(b.text.toUpperCase(), pad, b.y + 22);
-        ctx.fillStyle = '#c7d2fe';
-        ctx.fillRect(pad, b.y + 32, W - pad * 2, 2);
-      } else {
+
+    sections.forEach(sec => {
+      const x0 = pad + sec.col * (colW + colGap);
+      let y = top + sec.y;
+      ctx.fillStyle = '#4f46e5';
+      ctx.font = 'bold ' + (compact ? 17 : 22) + 'px Arial';
+      ctx.fillText(sec.heading.toUpperCase(), x0, y + (compact ? 18 : 22));
+      ctx.fillStyle = '#c7d2fe';
+      ctx.fillRect(x0, y + (compact ? 24 : 32), colW, 2);
+      y += headH;
+      sec.lines.forEach(l => {
+        let ly = y + pad2 / 2 + fs;
         ctx.fillStyle = '#0f172a';
-        ctx.font = 'bold 24px Arial';
-        b.tl.forEach((l, k) => ctx.fillText(l, pad, b.y + 30 + k * lh));
+        ctx.font = 'bold ' + fs + 'px Arial';
+        l.tl.forEach(t => { ctx.fillText(t, x0, ly); ly += lh; });
         ctx.fillStyle = '#1e293b';
-        ctx.font = '24px Arial';
-        const x = b.full ? pad : pad + colT + gap;
-        b.vl.forEach((l, k) => ctx.fillText(l, x, b.y + 30 + k * lh));
-        ctx.fillStyle = '#e5e7eb';
-        ctx.fillRect(pad, b.y + b.h - 4, W - pad * 2, 1);
-      }
+        ctx.font = fs + 'px Arial';
+        l.vl.forEach(t => { ctx.fillText(t, x0 + (compact ? 0 : 0), ly); ly += lh; });
+        y += l.h;
+      });
     });
+
     canvas.toBlob(blob => {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
@@ -160,12 +196,17 @@ const HIFExport = (function () {
     }, 'image/png');
   }
 
-  // Buttons for the three exports. getOpts is called at click time so the content is always current.
+  // Buttons for the three exports, plus the Compact choice. getOpts runs at click time.
   function bar(el, getOpts) {
     el.innerHTML = '<div class="hif-exp">' +
+      '<label class="cmp"><input type="checkbox" data-cmp' + (isCompact() ? ' checked' : '') + '> Compact (fits one A4 page)</label>' +
+      '<div class="btns">' +
       '<button class="pdf" data-f="pdf">Export to PDF</button>' +
       '<button data-f="txt">Export to text</button>' +
-      '<button data-f="png">Export to image</button></div>';
+      '<button data-f="png">Export to image</button></div></div>';
+    el.querySelector('[data-cmp]').onchange = e => {
+      localStorage.setItem(KEY, e.target.checked ? 'yes' : 'no');
+    };
     el.querySelectorAll('[data-f]').forEach(b => {
       b.onclick = () => {
         const o = getOpts();
@@ -173,9 +214,10 @@ const HIFExport = (function () {
           alert('There is nothing to export yet.');
           return;
         }
-        if (b.dataset.f === 'pdf') toPDF(o);
+        const compact = isCompact();
+        if (b.dataset.f === 'pdf') toPDF(o, compact);
         else if (b.dataset.f === 'txt') showText(o);
-        else toPNG(o);
+        else toPNG(o, compact);
       };
     });
   }
