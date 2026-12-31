@@ -376,6 +376,33 @@ async function run(b, d, info) {
 
     // ---------- Attendance and registration ----------
 
+    // Register a person on a public event's own list (not checked in yet).
+    case 'registerPublic': {
+      needOpen(b.weekStart);
+      const s = svcOf(b.serviceId);
+      if (!isPublicEvent(s)) throw httpError(400, 'Only public events have their own registration list.');
+      const name = clean(b.name);
+      if (!name) throw httpError(400, 'Name is required.');
+      let p = findPublic(name);
+      if (!p) p = addNewPublic(name);
+      if (!rowFor(b.serviceId, b.weekStart, p.id)) {
+        d.Attendance.push({ serviceId: b.serviceId, weekStart: b.weekStart, personId: p.id, source: 'admin', present: false });
+      }
+      await db.write('PublicPeople', d.PublicPeople);
+      await db.write('Attendance', d.Attendance);
+      return { ok: true };
+    }
+
+    // Tick or untick someone as checked in on a public event's list.
+    case 'setCheckedIn': {
+      needOpen(b.weekStart);
+      const row = rowFor(b.serviceId, b.weekStart, b.personId);
+      if (!row) throw httpError(404, 'Not on this list.');
+      row.present = !!b.present;
+      await db.write('Attendance', d.Attendance);
+      return { ok: true };
+    }
+
     // Check someone in. Works for church people and public list people.
     case 'checkIn': {
       needOpen(b.weekStart);
